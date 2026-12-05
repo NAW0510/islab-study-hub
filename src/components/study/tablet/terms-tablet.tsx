@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowUpRight, Expand, FolderTree, List, Maximize, Plus, Rotate3d, X } from "lucide-react";
-import { termDetail } from "@/lib/actions/vocab";
+import { termDetail, type NearestTerm } from "@/lib/actions/vocab";
 import { callAction } from "@/lib/call-action";
 import { weekNumberFor } from "@/lib/report-template";
 import { TABLET_CONFIG } from "@/lib/study/tablet/config";
@@ -28,6 +28,7 @@ import { drawFront } from "../../vocab/library/world/card-texture";
 import { colorReader, coverColors, fogOf, uiColors, type ColorReader } from "../../vocab/library/world/palette";
 import type { Tablet, TabletColors, TabletHover, TabletMap, TabletView } from "./tablet";
 import { loadTablet } from "./tablet-load";
+import { similarityText } from "./labels";
 
 export type TabletClosing = { to: () => DOMRect | null; style: "fly" | "dive"; done: () => void };
 
@@ -334,28 +335,25 @@ export function TermsTablet({
     tabletRef.current?.setAutoRotate(autoRotate);
   }, [autoRotate, live]);
 
-  // The picked term's nearest terms: the 3D views draw lines to them, as in full screen.
-  const neighbourCache = useRef(new Map<string, { id: string; similarity: number }[]>());
+  // The picked term's closest terms (cosine of the real embeddings, as the full screen's panel lists them):
+  // the panel lists them, and the hologram draws lines to them and names them (2D and 3D).
+  const [nearById, setNearById] = useState<ReadonlyMap<string, NearestTerm[] | { error: string }>>(() => new Map());
   useEffect(() => {
-    const tablet = tabletRef.current;
-    if (!tablet || !selected || view !== "3d") return;
-    const known = neighbourCache.current.get(selected);
-    if (known) {
-      tablet.setNeighbours(selected, known);
-      return;
-    }
+    if (!selected || nearById.has(selected)) return;
     let alive = true;
     const id = selected;
     void callAction(() => termDetail(id)).then((result) => {
-      if (!result || "error" in result) return;
-      const list = result.neighbours.map((n) => ({ id: n.id, similarity: n.similarity }));
-      neighbourCache.current.set(id, list);
-      if (alive) tabletRef.current?.setNeighbours(id, list);
+      if (!alive || !result) return;
+      setNearById((known) => new Map(known).set(id, "error" in result ? { error: result.error } : result.neighbours));
     });
     return () => {
       alive = false;
     };
-  }, [selected, view, live]);
+  }, [selected, nearById]);
+  const near = selected ? nearById.get(selected) : undefined;
+  useEffect(() => {
+    if (selected && Array.isArray(near)) tabletRef.current?.setNeighbours(selected, near);
+  }, [selected, near, live]);
 
   useEffect(() => {
     tabletRef.current?.setView(view);
@@ -436,7 +434,16 @@ export function TermsTablet({
       <div ref={backdropRef} className="atlas-backdrop" aria-hidden="true" />
       <div ref={stageRef} className="atlas-stage">
         {mode === "dom" && (
-          <FlatMapSvg terms={plane.terms} regions={plane.regions} fields={fields} selected={selected} highlight={highlight} onPickTerm={pickTerm} onPickField={onOpenField} />
+          <FlatMapSvg
+            terms={plane.terms}
+            regions={plane.regions}
+            fields={fields}
+            selected={selected}
+            near={Array.isArray(near) ? near : []}
+            highlight={highlight}
+            onPickTerm={pickTerm}
+            onPickField={onOpenField}
+          />
         )}
       </div>
       <div ref={tipRef} className="atlas-tip" hidden aria-hidden="true" />
@@ -579,6 +586,7 @@ export function TermsTablet({
               })}
               <span className="chip bg-surface-2 text-muted">W{weekNumberFor(programStart, point.learned_on)}</span>
             </div>
+            <NearList near={near} byId={byId} domainIdx={domainIdx} onPick={pickTerm} />
             <div className="mt-5 flex flex-wrap gap-2">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenTerm(point.id)}>
                 Buka halaman istilah
@@ -645,12 +653,73 @@ function Layout3d({
   return null;
 }
 
+/**
+ * A picked term's closest terms, as the full screen's panel lists them: the
+ * cosine similarity of the real embeddings (not a share, not a distance on
+ * the map), with a bar for it. A term on the map picks it in turn.
+ */
+function NearList({
+  near,
+  byId,
+  domainIdx,
+  onPick,
+}: {
+  near: NearestTerm[] | { error: string } | undefined;
+  byId: ReadonlyMap<string, MapPoint>;
+  domainIdx: DomainIndex;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div className="atlas-near">
+      <h3 className="eyebrow">Istilah terdekat</h3>
+      {near === undefined ? (
+        <p className="text-sm text-muted">Memuat…</p>
+      ) : "error" in near ? (
+        <p className="text-sm text-danger">{near.error}</p>
+      ) : near.length === 0 ? (
+        <p className="text-sm text-muted">Belum ada istilah lain yang bisa dibandingkan.</p>
+      ) : (
+        <ul>
+          {near.map((n) => {
+            const field = fieldOf(n.domain_id, domainIdx);
+            const s = Math.max(0, Math.min(1, n.similarity));
+            const body = (
+              <>
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: field ? `var(--${asDomainColor(field.color)})` : "var(--domain-none)" }} />
+                <span className="min-w-0 flex-1 truncate">{n.term}</span>
+                <span className="atlas-near-bar" aria-hidden="true">
+                  <span style={{ width: `${Math.round(s * 100)}%` }} />
+                </span>
+                <span className="w-9 shrink-0 text-right text-xs text-muted tabular-nums">{similarityText(n.similarity)}</span>
+              </>
+            );
+            return (
+              <li key={n.id}>
+                {byId.has(n.id) ? (
+                  <button type="button" className="atlas-near-item" title="Kemiripan kosinus dari embedding asli (bukan persen, bukan jarak di peta)" onClick={() => onPick(n.id)}>
+                    {body}
+                  </button>
+                ) : (
+                  <span className="atlas-near-item" title="Belum punya posisi di peta">
+                    {body}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** The flat Peta Otak as SVG, for devices without the tablet's scene. */
 function FlatMapSvg({
   terms,
   regions,
   fields,
   selected,
+  near,
   highlight,
   onPickTerm,
   onPickField,
@@ -659,6 +728,8 @@ function FlatMapSvg({
   regions: PlaneRegion[];
   fields: { id: string; name: string; color: string }[];
   selected: string | null;
+  /** The selected term's closest terms: lines to them, stronger for closer ones (as the full screen's 2D map). */
+  near: readonly NearestTerm[];
   highlight: string | null;
   onPickTerm: (id: string | null) => void;
   onPickField: (id: string) => void;
@@ -666,6 +737,8 @@ function FlatMapSvg({
   const colour = new Map(fields.map((f) => [f.id, `var(--${f.color})`]));
   const name = new Map(fields.map((f) => [f.id, f.name]));
   const h = MAP.SIZE / 2 + 0.2;
+  const at = new Map(terms.map((t) => [t.id, t]));
+  const from = selected ? at.get(selected) : undefined;
   return (
     <svg viewBox={`${-h} ${-h} ${2 * h} ${2 * h}`} className="tablet-svg" role="img" aria-label="Peta Otak" onClick={() => onPickTerm(null)}>
       {regions.map((r) => (
@@ -683,6 +756,15 @@ function FlatMapSvg({
           <title>{`${name.get(r.fieldId) ?? ""} · buka ruangnya`}</title>
         </path>
       ))}
+      {from && (
+        <g className="tablet-near" aria-hidden="true">
+          {near.map((n) => {
+            const to = at.get(n.id);
+            const s = Math.max(0, Math.min(1, n.similarity));
+            return to ? <line key={n.id} x1={from.x} y1={-from.y} x2={to.x} y2={-to.y} strokeWidth={0.6 + 2.2 * s} strokeOpacity={0.15 + 0.55 * s} /> : null;
+          })}
+        </g>
+      )}
       {terms.map((t) => (
         <circle
           key={t.id}

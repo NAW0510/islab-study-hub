@@ -58,6 +58,20 @@ export const TABLET_CONFIG = {
     /** Labels shown at most, as in full screen. */
     LABELS: 40,
   },
+  /**
+   * A picked term's closest terms (cosine of the real embeddings, as the full
+   * screen's panel lists them): lines to them, their names, and a camera that
+   * frames the term with them.
+   */
+  near: {
+    /** How long the camera waits for them before moving to the term (seconds). */
+    WAIT: 0.5,
+    /** The share of the free view (from its middle to its nearest edge) they may fill. */
+    MARGIN: 0.72,
+    /** Flat map: line width (px) and brightness at similarity 0 … 1. */
+    LINE_WIDTH: 1.8,
+    LINE_MIN: 0.3,
+  },
   camera: {
     FOV: 34,
     /** Looking down at the book as it arrives and turns into a tablet. */
