@@ -2493,6 +2493,14 @@ html:has(dialog.mobile-menu[open]) {
 .tablet-region[data-highlight] {
   fill-opacity: 0.3;
 }
+.tablet-near {
+  stroke: var(--text);
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.tablet-near line {
+  vector-effect: non-scaling-stroke;
+}
 .tablet-point {
   cursor: pointer;
   stroke: var(--bg);
@@ -2516,6 +2524,52 @@ html:has(dialog.mobile-menu[open]) {
   text-shadow:
     0 0 14px var(--bg),
     0 0 4px var(--bg);
+}
+/* A picked term's closest terms in its panel (study/tablet/terms-tablet.tsx › NearList). */
+.atlas-near {
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.875rem;
+}
+.atlas-near ul {
+  margin-top: 0.5rem;
+  display: grid;
+  gap: 0.125rem;
+}
+.atlas-near-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--r-control);
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+  font-size: 0.875rem;
+}
+button.atlas-near-item {
+  transition: background-color var(--dur-fast) var(--ease-std);
+}
+button.atlas-near-item:hover {
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+}
+button.atlas-near-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.atlas-near-bar {
+  position: relative;
+  width: 3rem;
+  height: 0.25rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.atlas-near-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--holo);
 }
 /* Names over the hologram, placed every frame (study/tablet/hologram.ts), as the full screen's 3D labels. */
 .tablet-labels {
@@ -2544,6 +2598,12 @@ html:has(dialog.mobile-menu[open]) {
 }
 .tablet-label[data-selected] {
   font-weight: 600;
+}
+/* A closest term's similarity after its name. */
+.tablet-label-detail {
+  margin-left: 0.35em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 /* Over the open atlas, the library's ring cursor gives way to the map's own pointer. */
 .library-page:has(> .atlas) .library-cursor {

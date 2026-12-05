@@ -2,12 +2,12 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TABLET_CONFIG } from "@/lib/study/tablet/config";
 import type { VocabDomain } from "@/lib/types";
-import { placeLabels } from "@/lib/vocab/labels";
 import { INTRO_MS } from "@/lib/vocab/map/intro";
 import { pickNearest, type Layout3dData, type Projected } from "@/lib/vocab/map3d-model";
 import type { BoundaryLevel, MapPoint } from "@/lib/vocab/map-model";
 import type { Highlight, SceneInput, Theme, ViewScene } from "../../vocab/map/scenes/common";
 import { viewDefinition, type View3d } from "../../vocab/map/scenes/registry";
+import { LabelLayer, similarityText, type LabelBounds, type LabelSpec } from "./labels";
 
 /**
  * The tablet's 3D hologram: the Peta Otak 3D's own views (Luar angkasa,
@@ -24,10 +24,13 @@ import { viewDefinition, type View3d } from "../../vocab/map/scenes/registry";
  *
  * Drawn in a second pass over the tablet (its colours are written the way
  * the full screen writes them), with its labels as HTML over the canvas, as
- * in full screen. Numbers: lib/study/tablet/config.ts (`hologram`).
+ * in full screen. A picked term shows how close it is to others: lines to
+ * its closest terms (the scene's own), their names with their similarity,
+ * and an orbit that frames the term with them. Numbers:
+ * lib/study/tablet/config.ts (`hologram`, `near`).
  */
 
-const { hologram: HOLO } = TABLET_CONFIG;
+const { hologram: HOLO, near: NEAR } = TABLET_CONFIG;
 
 export type HologramInput = {
   view: View3d;
@@ -39,7 +42,6 @@ export type HologramInput = {
   level: BoundaryLevel;
 };
 
-type LabelSpec = { key: string; text: string; priority: number; group: boolean; opacity?: number };
 type Pose = { target: THREE.Vector3; position: THREE.Vector3 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -74,7 +76,7 @@ export class Hologram {
   private readonly look = new THREE.Quaternion();
   private readonly centre = new THREE.Vector3(...HOLO.CENTER);
   private readonly probe: HTMLSpanElement;
-  private readonly layer: HTMLDivElement;
+  private readonly labels: LabelLayer;
   /**
    * The view drawn: its scene, its framing distance, whether its shaders are
    * ready, and when it first showed (it grows out of the screen and plays its
@@ -91,9 +93,14 @@ export class Hologram {
   private flight: { from: Pose; to: Pose; start: number } | null = null;
   /** Where the orbit was before a term pulled it in, to go back when the term is let go. */
   private before: Pose | null = null;
+  /** A picked term the orbit has yet to fly to: it waits (up to NEAR.WAIT) for the term's closest terms, to frame them too. */
   private pendingFocus: string | null = null;
-  private specs: LabelSpec[] = [];
-  private readonly labels = new Map<string, { el: HTMLSpanElement; width: number; height: number }>();
+  private focusDue = Infinity;
+  private nearKnown = false;
+  /** Turned or zoomed by hand since the term was picked: late closest terms no longer move the orbit. */
+  private handled = false;
+  /** How far (world units) the free view reaches from the hologram's middle at zoom 1 (the tablet says, every frame). */
+  private reach = 1;
   private readonly sizes = new WeakMap<THREE.PointsMaterial, { base: number; set: number }>();
   private readonly faded = new Map<THREE.Material, number>();
 
@@ -112,16 +119,14 @@ export class Hologram {
     // Turning by hand takes over from a flight.
     this.controls.addEventListener("start", () => {
       this.flight = null;
+      this.handled = true;
     });
 
     this.probe = document.createElement("span");
     this.probe.setAttribute("aria-hidden", "true");
     this.probe.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
     host.appendChild(this.probe);
-    this.layer = document.createElement("div");
-    this.layer.className = "tablet-labels";
-    this.layer.setAttribute("aria-hidden", "true");
-    host.appendChild(this.layer);
+    this.labels = new LabelLayer(host);
   }
 
   /** A design token (or any CSS colour) in the overlay's scheme, as the full screen reads them. */
@@ -168,6 +173,13 @@ export class Hologram {
       this.controls.saveState();
       this.flight = null;
       this.before = null;
+      // A term still picked: the new view goes to it (and its closest terms) too, and back to this framing when it is let go.
+      if (this.state.selectedId) {
+        this.before = { target: frame.target.clone(), position: frame.position.clone() };
+        this.handled = false;
+        this.pendingFocus = this.state.selectedId;
+        this.focusDue = this.clock + NEAR.WAIT;
+      }
       scene.intro?.(0, "short");
       // Shaders first, then the view grows out of the screen (no stall on its first frame).
       const space = renderer.outputColorSpace;
@@ -185,7 +197,7 @@ export class Hologram {
     hideBackdrop(current.scene.root);
     current.scene.highlight(this.state, sceneInput);
     if (this.emphasized) current.scene.emphasize(this.emphasized, sceneInput);
-    if (this.pendingFocus && this.state.selectedId === this.pendingFocus) this.focus(this.pendingFocus);
+    this.tryFocus();
     this.refreshLabels();
   }
 
@@ -196,7 +208,10 @@ export class Hologram {
     this.applyHighlight();
   }
 
-  /** The picked term: the orbit flies to it (as in full screen); letting it go flies back. */
+  /**
+   * The picked term: the orbit flies to it, as in full screen, framing its
+   * closest terms with it once they are known; letting it go flies back.
+   */
   setSelected(id: string | null) {
     if (this.state.selectedId === id) return;
     const had = this.state.selectedId;
@@ -204,7 +219,10 @@ export class Hologram {
     this.applyHighlight();
     if (id) {
       if (!had) this.before = { target: this.controls.target.clone(), position: this.orbit.position.clone() };
-      this.focus(id);
+      this.nearKnown = false;
+      this.handled = false;
+      this.pendingFocus = id;
+      this.focusDue = this.clock + NEAR.WAIT;
     } else {
       this.pendingFocus = null;
       if (this.before) this.fly(this.before);
@@ -212,11 +230,15 @@ export class Hologram {
     }
   }
 
-  /** The picked term's nearest terms (with similarity), for the lines to them. */
+  /** The picked term's closest terms (with similarity): lines and names, and the orbit frames them with it. */
   setNeighbours(id: string, list: readonly { id: string; similarity: number }[]) {
-    if (this.state.selectedId !== id) return;
+    if (this.state.selectedId !== id || (this.nearKnown && this.state.neighbours === list)) return;
     this.state = { ...this.state, neighbours: list };
     this.applyHighlight();
+    this.nearKnown = true;
+    // Still waiting: fly now. Already flown (they came late): frame them too, unless the hologram was turned by hand.
+    if (this.pendingFocus === id) this.tryFocus();
+    else if (!this.handled) this.focus(id);
   }
 
   /** A field stands out (legend hover); null to reset. */
@@ -241,13 +263,12 @@ export class Hologram {
   stats() {
     const current = this.current;
     if (!current) return null;
-    let labels = 0;
-    for (const { el } of this.labels.values()) if (el.style.visibility === "visible") labels++;
     return {
       view: current.view,
       shown: Number.isFinite(current.shown),
       visible: this.stand.visible,
-      labels,
+      labels: this.labels.count,
+      waiting: this.pendingFocus !== null,
       autoRotate: this.controls.autoRotate,
       distance: Number(this.orbit.position.distanceTo(this.controls.target).toFixed(3)),
       selected: this.state.selectedId,
@@ -272,15 +293,33 @@ export class Hologram {
     this.refreshLabels();
   }
 
+  private tryFocus() {
+    const id = this.pendingFocus;
+    if (id && this.state.selectedId === id && (this.nearKnown || this.clock >= this.focusDue)) this.focus(id);
+  }
+
+  /**
+   * To the term: centred, and as close as the full screen comes (FOCUS), or
+   * as far as it takes to keep its closest terms in the free view.
+   */
   private focus(id: string) {
-    const at = this.current?.scene.positionOf(id);
-    if (!at) {
+    const current = this.current;
+    const at = current?.scene.positionOf(id);
+    if (!current || !at) {
       this.pendingFocus = id;
       return;
     }
     this.pendingFocus = null;
     const direction = this.orbit.position.clone().sub(this.controls.target);
-    const distance = Math.min(direction.length(), HOLO.FOCUS);
+    let distance = Math.min(direction.length(), HOLO.FOCUS);
+    let spread = 0;
+    for (const n of this.state.neighbours) {
+      const there = current.scene.positionOf(n.id);
+      if (there) spread = Math.max(spread, there.distanceTo(at));
+    }
+    // The free view shows (reach / fit) × distance scene units around the middle at a given orbit distance.
+    if (spread > 0) distance = (spread * (HOLO.FIT_BY_VIEW[current.view] ?? HOLO.FIT)) / (Math.max(0.05, this.reach) * NEAR.MARGIN);
+    distance = Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, distance));
     this.fly({ target: at.clone(), position: at.clone().add(direction.normalize().multiplyScalar(distance)) });
   }
 
@@ -294,8 +333,10 @@ export class Hologram {
    * the dive's growth, `active` whether it takes the pointer. Returns the
    * zoom: the orbit's distance as a share of the view's framing one.
    */
-  update(dt: number, clock: number, { on, rush, active, fov }: { on: number; rush: number; active: boolean; fov: number }): number {
+  update(dt: number, clock: number, { on, rush, active, fov, reach }: { on: number; rush: number; active: boolean; fov: number; reach: number }): number {
     this.clock = clock;
+    this.reach = reach;
+    this.tryFocus();
     const current = this.current;
     this.controls.enabled = active && current !== null;
     this.controls.autoRotate = active && this.autoRotate && !this.state.selectedId && !this.state.hoverId;
@@ -412,7 +453,11 @@ export class Hologram {
     return pickNearest(out, x, y, touch ? HOLO.HIT_TOUCH : HOLO.HIT)?.id ?? null;
   }
 
-  /** Group names (regions, galaxies, suns, lobes) plus the selected, hovered and newest terms, as in full screen. */
+  /**
+   * Group names (regions, galaxies, suns, lobes) plus the selected, hovered
+   * and newest terms, as in full screen, and the picked term's closest terms
+   * with their similarity.
+   */
   private refreshLabels() {
     const current = this.current;
     const input = this.input;
@@ -423,75 +468,24 @@ export class Hologram {
         .sort((a, b) => b.learned_on.localeCompare(a.learned_on))
         .slice(0, NEWEST)
         .forEach((p, i) => wanted.set(p.id, (NEWEST - i) / (NEWEST + 1)));
+      const similarity = new Map(this.state.neighbours.map((n) => [n.id, n.similarity]));
+      for (const [id, s] of similarity) wanted.set(id, 850 + s);
       if (this.state.hoverId) wanted.set(this.state.hoverId, 900);
       if (this.state.selectedId) wanted.set(this.state.selectedId, 1000);
       const byId = new Map(input.points.map((p) => [p.id, p]));
       for (const [id, priority] of wanted) {
         const point = byId.get(id);
-        if (point && current.scene.positionOf(id)) specs.push({ key: id, text: point.term, priority, group: false });
+        if (!point || !current.scene.positionOf(id)) continue;
+        const s = similarity.get(id);
+        specs.push({ key: id, text: point.term, priority, group: false, strong: id === this.state.selectedId, detail: s === undefined ? undefined : similarityText(s) });
       }
     }
-    this.specs = specs;
-    const keep = new Set(specs.map((s) => s.key));
-    for (const [key, label] of this.labels) {
-      if (keep.has(key)) continue;
-      label.el.remove();
-      this.labels.delete(key);
-    }
-    for (const spec of specs) {
-      let label = this.labels.get(spec.key);
-      if (!label) {
-        const el = document.createElement("span");
-        el.className = "tablet-label";
-        el.textContent = spec.text;
-        this.layer.appendChild(el);
-        label = { el, width: 0, height: 0 };
-        this.labels.set(spec.key, label);
-      }
-      const { el } = label;
-      const selected = spec.key === this.state.selectedId;
-      // Group names are set in capitals and a selected term in bold: measured once they look like that.
-      if (el.hasAttribute("data-group") !== spec.group || el.hasAttribute("data-selected") !== selected || label.width === 0) {
-        el.toggleAttribute("data-group", spec.group);
-        el.toggleAttribute("data-selected", selected);
-        label.width = el.offsetWidth;
-        label.height = el.offsetHeight;
-      }
-      el.style.opacity = spec.opacity !== undefined && spec.opacity < 1 ? String(spec.opacity) : "";
-    }
+    this.labels.set(specs);
   }
 
-  /** Places the labels over the canvas: project, keep clear of each other and the edges, hide the rest. */
-  placeLabels(camera: THREE.Camera, width: number, height: number, opacity: number) {
-    const visible = opacity > 0.01 && this.stand.visible;
-    this.layer.style.opacity = visible ? String(opacity) : "0";
-    if (!visible) return;
-    const boxes: { id: string; x: number; y: number; width: number; height: number; priority: number }[] = [];
-    for (const spec of this.specs) {
-      const label = this.labels.get(spec.key);
-      const at = label ? this.worldOf(spec.key) : null;
-      if (!label || !at) continue;
-      const v = at.project(camera);
-      if (v.z < -1 || v.z > 1) continue;
-      const sx = ((v.x + 1) / 2) * width;
-      const sy = ((1 - v.y) / 2) * height;
-      const { width: w, height: h } = label;
-      let x = spec.group ? sx - w / 2 : sx + 9;
-      if (!spec.group && x + w > width - 4) x = sx - 9 - w;
-      if (spec.group) x = Math.min(Math.max(x, 4), width - 4 - w);
-      const y = sy - h / 2;
-      if (x < 4 || y < 4 || y + h > height - 4) continue;
-      boxes.push({ id: spec.key, x, y, width: w, height: h, priority: spec.priority });
-    }
-    const shown = new Set(placeLabels(boxes, HOLO.LABELS));
-    const at = new Map(boxes.map((b) => [b.id, b]));
-    for (const [id, { el }] of this.labels) {
-      const box = at.get(id);
-      if (box && shown.has(id)) {
-        el.style.transform = `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)`;
-        el.style.visibility = "visible";
-      } else el.style.visibility = "hidden";
-    }
+  /** Places the labels over the canvas for this frame, inside the free view. */
+  placeLabels(camera: THREE.Camera, size: { width: number; height: number }, bounds: LabelBounds, opacity: number) {
+    this.labels.place(camera, this.stand.visible ? opacity : 0, (key) => this.worldOf(key), HOLO.LABELS, size, bounds);
   }
 
   dispose() {
@@ -501,7 +495,7 @@ export class Hologram {
       this.current.scene.dispose();
       this.current = null;
     }
-    this.layer.remove();
+    this.labels.dispose();
     this.probe.remove();
   }
 }

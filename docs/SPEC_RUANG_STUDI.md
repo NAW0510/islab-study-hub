@@ -229,3 +229,14 @@ Permintaan Ngurah (28 Nov 2026): hologram otak harus model 3D yang sama dengan P
 
 **Status**: selesai dan sudah di `main` (PR #19, 28 Nov 2026), tanpa perubahan database.
 
+### 7.5 Kedekatan istilah di tablet
+Permintaan Ngurah (5 Des 2026): istilah yang ditekan harus tetap memperlihatkan kedekatannya dengan istilah lain, seperti Peta Otak layar penuh.
+
+- Panel istilah memuat **Istilah terdekat**: enam istilah termirip (`termDetail` → `match_vocab_terms`) dengan kemiripan kosinus embedding asli (dua desimal, bukan persen, bukan jarak di peta) dan batang kecil; klik untuk memilih istilah itu.
+- Hologram memperlihatkannya:
+  - garis dari istilah ke tiap tetangga (2D: lebih terang untuk yang lebih mirip; 3D: garis adegan layar penuh);
+  - nama tetangga beserta skornya di atas kanvas;
+  - kamera membingkai istilah bersama tetangganya, bukan hanya memperbesar satu titik.
+- Berlaku di 2D dan ketiga tampilan 3D, bertahan saat berganti tampilan, dan hilang saat panel ditutup. SVG cadangan (tanpa WebGL/gerak) menggambar garis yang sama.
+- Tanpa perubahan database. Angka di `src/lib/study/tablet/config.ts` (`near`).
+

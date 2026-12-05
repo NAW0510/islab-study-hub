@@ -5,6 +5,7 @@ import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js
 import { TABLET_CONFIG } from "@/lib/study/tablet/config";
 import { nearestTerm, regionAt, type PlaneRegion, type PlaneTerm } from "@/lib/study/tablet/map2d";
 import { Hologram, type HologramInput } from "./hologram";
+import { LabelLayer, similarityText, type LabelSpec } from "./labels";
 
 /**
  * The Istilah Teknis book, opened: a three.js scene over the Perpustakaan.
@@ -24,7 +25,9 @@ import { Hologram, type HologramInput } from "./hologram";
  * Hovering names a term or a field; a term's click flies the camera to it
  * (the host opens its panel; in 3D the hologram turns and zooms to it, as in
  * full screen); a field's click is the host's to follow (its room in the
- * Perpustakaan). Closing either lands the book back on its
+ * Perpustakaan). A picked term shows how close it is to others, as the full
+ * screen does: lines to its closest terms (brighter for closer ones), their
+ * names with their similarity, and a camera that frames them with it. Closing either lands the book back on its
  * sheet (`fly`: the hologram sinks, the screen goes dark and becomes the
  * cover again, the tablet thickens into a book) or rushes into the hologram
  * while the fog clears onto a field's room (`dive`).
@@ -94,7 +97,7 @@ export type Tablet = {
   dispose(): void;
 };
 
-const { book: BOOK, map2d: MAP, hologram: HOLOGRAM, camera: CAM, open: OPEN, close: CLOSE, holo: HOLO } = TABLET_CONFIG;
+const { book: BOOK, map2d: MAP, hologram: HOLOGRAM, near: NEAR, camera: CAM, open: OPEN, close: CLOSE, holo: HOLO } = TABLET_CONFIG;
 
 /** The tablet's own materials: parts of a picture, not UI (like the library's palette.ts). */
 const DEVICE = {
@@ -162,6 +165,7 @@ const POINT_VERTEX = /* glsl */ `
   attribute float aIndex;
   attribute float aField;
   attribute float aReveal;
+  attribute float aNear;
   uniform float uScale;
   uniform float uReveal;
   uniform float uHover;
@@ -177,8 +181,8 @@ const POINT_VERTEX = /* glsl */ `
     float selected = 1.0 - step(0.5, abs(aIndex - uSelected));
     float lifted = uHighlight < -0.5 ? 0.0 : 1.0 - step(0.5, abs(aField - uHighlight));
     float shown = clamp((uReveal - aReveal) / 0.12, 0.0, 1.0);
-    float dim = mix(1.0, ${HOLO.DIM.toFixed(2)}, uDim * (1.0 - max(selected, lifted)));
-    gl_PointSize = aSize * (1.0 + 0.6 * hover + 1.0 * selected + 0.3 * lifted) * shown * uScale / max(0.05, -mv.z);
+    float dim = mix(1.0, ${HOLO.DIM.toFixed(2)}, uDim * (1.0 - max(max(selected, lifted), aNear)));
+    gl_PointSize = aSize * (1.0 + 0.6 * hover + 1.0 * selected + 0.3 * lifted + 0.45 * aNear) * shown * uScale / max(0.05, -mv.z);
     vColor = aColor;
     vAlpha = dim * shown * (0.85 + 0.15 * sin(uTime * 2.3 + aIndex * 1.7));
     gl_Position = projectionMatrix * mv;
@@ -539,6 +543,7 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
     pg.setAttribute("aIndex", new THREE.Float32BufferAttribute(pi, 1));
     pg.setAttribute("aField", new THREE.Float32BufferAttribute(pf, 1));
     pg.setAttribute("aReveal", new THREE.Float32BufferAttribute(pr, 1));
+    pg.setAttribute("aNear", new THREE.Float32BufferAttribute(new Float32Array(pp.length / 3), 1));
     flatPoints.geometry.dispose();
     flatPoints.geometry = pg;
 
@@ -562,6 +567,60 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
     }
   };
   buildFlat();
+
+  // A picked term's closest terms on the flat map: lines from it (brighter for closer ones) and their names.
+  let near: { id: string; list: readonly { id: string; similarity: number }[] } | null = null;
+  const nearMat = keep(new LineMaterial({ color: 0xffffff, vertexColors: true, linewidth: NEAR.LINE_WIDTH, transparent: true, opacity: 0, depthWrite: false }));
+  const nearGeometry = keep(new LineSegmentsGeometry());
+  const nearLines = new LineSegments2(nearGeometry, nearMat);
+  nearLines.renderOrder = 2;
+  nearLines.visible = false;
+  flatRise.add(nearLines);
+  const termLabels = new LabelLayer(host);
+  const nearOf = (id: string | null) => (id && near?.id === id ? near.list : null);
+  const buildNear = () => {
+    const list = nearOf(selected);
+    const from = list ? mapData.terms.find((x) => x.id === selected) : undefined;
+    const nearAttr = flatPoints.geometry.getAttribute("aNear") as THREE.BufferAttribute | undefined;
+    if (nearAttr) {
+      (nearAttr.array as Float32Array).fill(0);
+      nearAttr.needsUpdate = true;
+    }
+    const specs: LabelSpec[] = [];
+    if (!list || !from) {
+      nearLines.visible = false;
+      termLabels.set(specs);
+      return;
+    }
+    const ends: number[] = [];
+    const tints: number[] = [];
+    const fog = rgb(colors.fog);
+    specs.push({ key: from.id, text: from.term, priority: 1000, group: false, strong: true });
+    for (const n of list) {
+      const index = mapData.terms.findIndex((x) => x.id === n.id);
+      if (index < 0) continue;
+      const to = mapData.terms[index];
+      const s = clamp01(n.similarity);
+      // Brighter and stronger for closer terms (additive on the dark scheme, over the fog on the light one).
+      const c = colourOf(to.fieldId).lerp(holo, 0.35);
+      const k = NEAR.LINE_MIN + (1 - NEAR.LINE_MIN) * s;
+      const tint = dark ? c.multiplyScalar(k) : fog.clone().lerp(c, k);
+      ends.push(from.x, from.y, 0.002, to.x, to.y, 0.002);
+      tints.push(tint.r, tint.g, tint.b, tint.r, tint.g, tint.b);
+      if (nearAttr) nearAttr.setX(index, 1);
+      specs.push({ key: to.id, text: to.term, priority: 850 + s, group: false, detail: similarityText(n.similarity) });
+    }
+    if (ends.length) {
+      nearGeometry.setPositions(ends);
+      nearGeometry.setColors(tints);
+    }
+    nearLines.visible = ends.length > 0;
+    termLabels.set(specs);
+  };
+  const termWorld = (key: string) => {
+    const term = mapData.terms.find((x) => x.id === key);
+    return term ? flatRise.localToWorld(new THREE.Vector3(term.x, term.y, 0)) : null;
+  };
 
   // ---------------------------------------------------------------- 3D: the hologram (hologram.ts)
   const hologram = new Hologram(canvas, host, new THREE.Vector3(...CAM.OVERVIEW.position));
@@ -607,7 +666,7 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
   const applyScheme = () => {
     const c = rgb(colors.holo);
     holo.copy(c);
-    for (const m of [fillMat, outlineMat, frameMat, flatPointMat, beamMat, ringMat, bezelMat, dotMat]) {
+    for (const m of [fillMat, outlineMat, frameMat, flatPointMat, beamMat, ringMat, bezelMat, dotMat, nearMat]) {
       m.blending = blending();
       m.needsUpdate = true;
     }
@@ -658,13 +717,16 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
     return { pos: holoCentre.clone().lerp(o.pos, z), target: holoCentre.clone().lerp(o.target, z) };
   };
   let rigBlend: { pos: THREE.Vector3; target: THREE.Vector3; start: number } | null = null;
+  /** The top bar's height (it measures itself into --nav-h): names keep below it. */
+  let barHeight = 0;
   const resize = () => {
+    barHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nav-h")) || 0;
     viewWidth = Math.max(1, host.clientWidth);
     viewHeight = Math.max(1, host.clientHeight);
     renderer.setSize(viewWidth, viewHeight, false);
     camera.aspect = viewWidth / viewHeight;
     camera.updateProjectionMatrix();
-    for (const m of [outlineMat, frameMat, bezelMat]) m.resolution.set(viewWidth * pixelRatio, viewHeight * pixelRatio);
+    for (const m of [outlineMat, frameMat, bezelMat, nearMat]) m.resolution.set(viewWidth * pixelRatio, viewHeight * pixelRatio);
     const scale = (viewHeight * pixelRatio) / (2 * Math.tan(THREE.MathUtils.degToRad(CAM.FOV / 2)));
     flatPointUniforms.uScale.value = scale;
   };
@@ -820,6 +882,10 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
   let dimTarget = 0;
   let ringAge = 0;
   let pendingFocus: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  /** A picked term whose closest terms are not known yet: the camera waits for them until then (2D). */
+  let focusDue = Infinity;
+  /** How far the free view reaches (world units) at a given distance, as a share of that distance. */
+  const freeReach = () => Math.tan(THREE.MathUtils.degToRad(CAM.FOV / 2)) * (Math.max(160, Math.min(viewWidth - insetLeft - insetRight, viewHeight - insetTop - insetBottom)) / viewHeight);
   const focusIndex = () => (selected ? mapData.terms.findIndex((t) => t.id === selected) : -1);
   /** Where the selected term is in the world, and the camera pose that frames it. */
   const focusPose = () => {
@@ -829,14 +895,26 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
     const t = mapData.terms[index];
     const at = flatRise.localToWorld(new THREE.Vector3(t.x, t.y, 0));
     const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(flatRise.getWorldQuaternion(new THREE.Quaternion()));
-    // Narrow (portrait) screens stand farther back, so the term keeps its neighbours around it.
-    const distance = CAM.FOCUS_DISTANCE / Math.min(1, (viewWidth / viewHeight) * 1.4);
+    // Narrow (portrait) screens stand farther back, so the term keeps its neighbours around it;
+    // farther still when its closest terms lie farther off, so they stay in the free view.
+    let distance = CAM.FOCUS_DISTANCE / Math.min(1, (viewWidth / viewHeight) * 1.4);
+    let spread = 0;
+    for (const n of nearOf(t.id) ?? []) {
+      const other = mapData.terms.find((x) => x.id === n.id);
+      if (other) spread = Math.max(spread, Math.hypot(other.x - t.x, other.y - t.y));
+    }
+    if (spread > 0) {
+      const o = overview();
+      distance = Math.min(o.pos.distanceTo(o.target), Math.max(distance, spread / (freeReach() * NEAR.MARGIN)));
+    }
     const pos = at.clone().addScaledVector(normal, distance).add(new THREE.Vector3(0, distance * 0.12, 0));
     return { pos, target: at, index };
   };
   const applyFocus = () => {
-    // 3D: the hologram turns and zooms to the term itself; the camera follows its zoom.
+    // 3D: the hologram turns and zooms to the term itself (with its closest terms, when known); the camera follows its zoom.
     hologram.setSelected(view === "3d" ? selected : null);
+    const known = view === "3d" ? nearOf(selected) : null;
+    if (selected && known) hologram.setNeighbours(selected, known);
     if (view === "3d") {
       flatPointUniforms.uSelected.value = -1;
       ring.visible = false;
@@ -861,8 +939,11 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
     ring.position.copy(pose.target);
     const t = termAt(index);
     ringMat.color.copy(t ? colourOf(t.fieldId) : holo);
-    if (phase === "idle") flyTo(pose.pos, pose.target, CAM.FOCUS_TIME);
-    else pendingFocus = { pos: pose.pos, target: pose.target };
+    if (phase !== "idle") pendingFocus = { pos: pose.pos, target: pose.target };
+    else if (nearOf(selected) || clock >= focusDue) {
+      focusDue = Infinity;
+      flyTo(pose.pos, pose.target, CAM.FOCUS_TIME);
+    } else if (focusDue === Infinity) focusDue = clock + NEAR.WAIT;
   };
 
   // ---------------------------------------------------------------- the loop
@@ -966,7 +1047,16 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
     flat.position.y = MAP.CENTER[1] + Math.sin(clock * 0.9) * 0.03;
 
     // The 3D view grows out of the screen; it turns by hand (or by itself) once the tablet is idle.
-    zoom = hologram.update(dt, clock, { on: holoOn, rush, active: phase === "idle" && !closing && view === "3d", fov: CAM.FOV });
+    zoom = hologram.update(dt, clock, {
+      on: holoOn,
+      rush,
+      active: phase === "idle" && !closing && view === "3d",
+      fov: CAM.FOV,
+      reach: overview().pos.distanceTo(holoCentre) * freeReach(),
+    });
+    // A picked term's closest terms did not come in time: go to it anyway.
+    if (focusDue <= clock && !closing) applyFocus();
+    nearMat.opacity = nearLines.visible ? flatOn * contentOn * (dark ? 0.95 : 0.9) : 0;
 
     // Highlight and dim.
     dim += (dimTarget - dim) * (1 - Math.exp(-dt / 0.3));
@@ -1033,7 +1123,11 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
 
     renderer.render(scene, camera);
     hologram.render(renderer, camera, 1);
-    hologram.placeLabels(camera, viewWidth, viewHeight, holoOn * labelsOn * canvasOpacity);
+    // Names stay in the free view: off the side column and the panels, under the top bar.
+    const size = { width: viewWidth, height: viewHeight };
+    const bounds = { left: insetLeft, top: Math.max(insetTop, barHeight), right: viewWidth - insetRight, bottom: viewHeight - insetBottom };
+    hologram.placeLabels(camera, size, bounds, holoOn * labelsOn * canvasOpacity);
+    termLabels.place(camera, flatOn * labelsOn * canvasOpacity, termWorld, 12, size, bounds);
     if (!started) {
       stamp("first-frame");
       started = true;
@@ -1089,6 +1183,7 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
       mapData = next;
       buildFlat();
       applyScheme();
+      buildNear();
       if (selected) applyFocus();
     },
     setHologram(input) {
@@ -1116,10 +1211,19 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
       hologram.reset();
     },
     setNeighbours(id, list) {
+      near = { id, list };
       hologram.setNeighbours(id, list);
+      buildNear();
+      // Waiting for them, or already there: frame them with the term (2D; the hologram does its own).
+      if (id === selected && view === "2d" && phase === "idle") {
+        focusDue = Infinity;
+        applyFocus();
+      }
     },
     focusTerm(id) {
+      if (id !== selected) focusDue = Infinity;
       selected = id;
+      buildNear();
       applyFocus();
     },
     highlightField(id) {
@@ -1138,6 +1242,7 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
       colors = nextColors;
       applyScheme();
       buildFlat();
+      buildNear();
     },
     skip,
     close(to, style) {
@@ -1171,6 +1276,7 @@ export async function createTablet(opts: TabletOptions): Promise<Tablet> {
       fill.geometry.dispose();
       flatPoints.geometry.dispose();
       hologram.dispose();
+      termLabels.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();
       canvas.remove();
