@@ -2609,3 +2609,163 @@ button.atlas-near-item:focus-visible {
 .library-page:has(> .atlas) .library-cursor {
   display: none;
 }
+
+/*
+ * Pomodoro (components/shell/pomodoro.tsx): a round timer in a corner of
+ * every page, its panel above it (below it in a top corner). Above the
+ * navbar (30) and the atlas (25); under transition overlays (35, 40),
+ * toasts (50) and dialogs (top layer). The ring is the phase's colour:
+ * red focus, green break, blue long break (Bauhaus primaries, shapes only).
+ */
+.pomodoro {
+  position: fixed;
+  z-index: 32;
+  display: flex;
+  gap: 0.75rem;
+  pointer-events: none;
+  --pomodoro-color: var(--mark-red);
+}
+.pomodoro > * {
+  pointer-events: auto;
+}
+.pomodoro[data-phase="istirahat"] {
+  --pomodoro-color: var(--mark-green);
+}
+.pomodoro[data-phase="panjang"] {
+  --pomodoro-color: var(--mark-blue);
+}
+.pomodoro[data-corner$="bawah"] {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  flex-direction: column;
+}
+.pomodoro[data-corner$="atas"] {
+  top: calc(var(--nav-h, 4rem) + 0.75rem);
+  flex-direction: column-reverse;
+}
+.pomodoro[data-corner^="kanan"] {
+  right: calc(1rem + env(safe-area-inset-right));
+  align-items: flex-end;
+}
+.pomodoro[data-corner^="kiri"] {
+  left: calc(1rem + env(safe-area-inset-left));
+  align-items: flex-start;
+}
+/* Room under a page's last lines, so a timer in a bottom corner never sits on them for good. */
+@media screen {
+  body:has(.pomodoro[data-corner$="bawah"]) .app-column:not(:has(.map-immersive)) {
+    padding-bottom: 6rem;
+  }
+}
+.pomodoro-fab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--lift-shadow);
+  cursor: pointer;
+  touch-action: none;
+  transition:
+    border-color var(--dur-fast) var(--ease-std),
+    transform var(--dur-base) var(--ease-std);
+}
+.pomodoro-fab:hover {
+  border-color: var(--text);
+}
+.pomodoro-fab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.pomodoro-fab[data-dragging] {
+  cursor: grabbing;
+  transition: none;
+}
+.pomodoro-ring {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.pomodoro-track,
+.pomodoro-progress {
+  fill: none;
+  stroke-width: 3;
+}
+.pomodoro-track {
+  stroke: var(--border);
+}
+.pomodoro-progress {
+  stroke: var(--pomodoro-color);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s linear;
+}
+.pomodoro[data-status="idle"] .pomodoro-progress {
+  transition: none;
+}
+.pomodoro-time {
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.pomodoro[data-status="paused"] .pomodoro-time {
+  color: var(--muted);
+}
+.pomodoro-panel {
+  width: min(19rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - var(--nav-h, 4rem) - 6.5rem);
+  overflow-y: auto;
+  padding: 1rem;
+  box-shadow: var(--lift-shadow);
+  animation: pomodoro-in var(--vt-enter) var(--ease-std);
+}
+/* The cycle: a dot per focus session, filled when done, ringed in the phase's colour while it runs. */
+.pomodoro-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--border-strong);
+}
+.pomodoro-dot[data-done] {
+  border-color: var(--pomodoro-color);
+  background: var(--pomodoro-color);
+}
+.pomodoro-dot[data-now] {
+  border-color: var(--pomodoro-color);
+}
+/* "Fokus selesai…": a short note beside the button, gone by itself. */
+.pomodoro-bubble {
+  max-width: min(16rem, calc(100vw - 2rem));
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+  box-shadow: var(--lift-shadow);
+  animation: pomodoro-in var(--vt-enter) var(--ease-std);
+}
+@keyframes pomodoro-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pomodoro-fab,
+  .pomodoro-progress {
+    transition: none;
+  }
+  .pomodoro-panel,
+  .pomodoro-bubble {
+    animation: none;
+  }
+}
+@media print {
+  .pomodoro {
+    display: none;
+  }
+}

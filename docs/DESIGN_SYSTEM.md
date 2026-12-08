@@ -376,6 +376,28 @@ Ruang Studi › Perpustakaan › buku Istilah Teknis (`?buku=istilah`): tablet y
 
 Halaman Bahasa (`/studi/bahasa`, `src/components/study/`): daftar diksi sebagai kartu (kata besar, cara baca, arti, contoh, chip bahasa dan negara khas, Week), filter bahasa di baris kedua navbar, form tambah di atas, ubah lewat dialog, hapus dengan "Urungkan". "Kelola bahasa" berisi 22 bahasa bawaan (`src/lib/study/languages.ts`) atau bahasa sendiri, dengan pemilih negara yang bisa dicari.
 
+### Pola Pomodoro (`src/components/shell/pomodoro.tsx`)
+
+Timer Pomodoro mengambang di pojok setiap halaman aplikasi, di luar halaman seperti navbar (dirender di `(app)/layout.tsx`). Spesifikasi: docs/SPEC_POMODORO.md.
+
+| Unsur | Aturan |
+|---|---|
+| Tombol (`.pomodoro-fab`) | Lingkaran 3,5 rem, kaca `--surface`, garis `--border-strong`; cincin progres SVG 2 px berwarna fase lewat `--pomodoro-color` (`data-phase`: merah fokus, hijau istirahat, biru istirahat panjang). Teks tetap tinta teks, tidak pernah warna fase |
+| Pojok (`data-corner`) | kanan-bawah (bawaan), kiri-bawah, kanan-atas, kiri-atas. Di pojok atas ia duduk di bawah navbar (`--nav-h`) dan panelnya turun; di pojok bawah panelnya naik dan `.app-column` mendapat ruang 6 rem di bawah |
+| Panel (`.pomodoro-panel`) | Kartu biasa (`card`), masuk dengan `pomodoro-in` (`--vt-enter`); kontrol segmen kecil untuk fase, jam besar `display`, titik siklus (`.pomodoro-dot`: terisi = selesai, bergaris = sekarang) |
+| Pesan fase selesai (`.pomodoro-bubble`) | Gelembung di samping tombol, 8 dtk, `aria-live` sopan |
+| Gerak | Reduced motion: tanpa animasi masuk dan transisi cincin. Cetak: disembunyikan |
+
+### Grafik Sesi fokus (`src/components/dashboard/focus-week.tsx`)
+
+Grafik pertama di app; aturannya dari panduan dataviz dan berlaku untuk grafik berikutnya:
+
+- Satu seri → tanpa legenda; judul bab yang menamainya ("Sesi fokus"), total di kanan atas.
+- Batang ≤ 24 px, ujung data membulat 4 px, rata di garis dasar (`--border-strong`), warna `--mark-red` (lolos uji terang/gelap). Angka di ujung batang hanya untuk hari ini dan hari tersibuk.
+- Teks tetap tinta teks (`--text-2`, `--muted`), tidak pernah warna seri. Hari ini ditebalkan di sumbu; hari yang belum tiba meredup.
+- Hover/fokus pada seluruh kolom hari (area sentuh lebih besar dari batang) menyorot kolom dengan `--surface-2` dan membuka tooltip: nilai dulu (tebal), keterangan sesudahnya.
+- Tabel `sr-only` dengan angka yang sama untuk pembaca layar.
+
 ## Yang sengaja tidak ikut berubah
 
 `.report-paper` (dokumen laporan mingguan dan halaman berbagi `/r/[token]`) dikunci ke warna, radius, dan font sebelum redesign, supaya tampilan layar, PDF, dan Word tetap sama. Jangan mengarahkan token di blok itu ke token global.
