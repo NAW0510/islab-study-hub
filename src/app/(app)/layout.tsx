@@ -1,4 +1,5 @@
 import { Navbar } from "@/components/shell/navbar";
+import { Pomodoro } from "@/components/shell/pomodoro";
 import { ToastProvider } from "@/components/toast";
 import { requireUser } from "@/lib/auth";
 import { getProfile } from "@/lib/queries";
@@ -20,6 +21,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ToastProvider>{children}</ToastProvider>
         </div>
       </main>
+      {/* Outside the page, like the navbar: the timer carries on from page to page. */}
+      <Pomodoro />
     </div>
   );
 }
