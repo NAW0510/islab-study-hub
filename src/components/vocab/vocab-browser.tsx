@@ -364,7 +364,11 @@ export function VocabBrowser({
           onPickTerm={setSelectedId}
           broad={broad.get(selected.id) ?? null}
           onDismissBroad={dismissBroad}
-          onPromoted={promotedToast}
+          onPromoted={(promoted, result, parentName) => {
+            // The term is gone; its ?term= must not reopen the drawer on "Urungkan".
+            setSelectedId(null);
+            promotedToast(promoted, result, parentName);
+          }}
         />
       )}
     </>

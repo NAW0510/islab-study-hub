@@ -255,6 +255,19 @@ Satu istilah bisa milik beberapa domain (mis. "Allah" di Islam, Katolik, Kristen
 | Daftar, Kartu, Perpustakaan | Chip domain utama + `+n`. Filter, hitungan di halaman Domain, dan ruang Perpustakaan memperhitungkan semua domain istilah (`inDomain`, `termDomainIds` di `src/lib/vocab/format.ts`) |
 | Tambah cepat | Nama yang sudah ada tidak membuat duplikat: ajakan membuka istilah itu untuk menambah domain |
 
+### Saran domain (istilah terlalu luas, `src/components/vocab/broad-term.tsx`)
+
+Istilah yang sebenarnya nama bidang ilmu ("Biologi") disarankan menjadi domain. Aturannya di docs/SPEC_KOSAKATA_PETA_OTAK.md §3.5.
+
+| Tempat | Aturan |
+|---|---|
+| Kartu saran (`BroadNotice`) | Judul kecil "Lebih cocok jadi domain?" berikon lapisan, kalimat "“X” tampak seperti bidang ilmu, bukan istilah. Sarannya: domain utama / cabang P.", alasan sebagai daftar bertitik kecil, lalu "Jadikan domain" (primer kecil) dan "Tetap istilah" (ghost) |
+| Simpan istilah | Toast "Istilah disimpan. “X” tampak seperti bidang ilmu, lebih cocok jadi domain." dengan aksi "Lihat saran" (Daftar) atau "Jadikan domain" (tablet) |
+| Daftar | Banner tinjau menambah "n lebih cocok jadi domain" dan tautan "Lihat saran domain"; drawer menampilkan kartu saran di bawah baris chip |
+| Kelola domain | Bagian `#saran-domain` "Saran domain · n" di atas daftar domain, kartu saran dalam grid |
+| Tablet | Kartu saran di panel istilah yang dipilih, sebelum "Istilah terdekat" |
+| Dialog "Jadikan domain" | Isian domain yang sama dengan "Domain baru" (`DomainFields`: nama, deskripsi, warna, induk), terisi dari istilahnya: deskripsi = definisi tanpa Markdown dan tanpa awalan "X adalah", warna = warna palet pertama yang belum dipakai. Sesudahnya toast "“X” sekarang domain utama. n istilah kini masuk ke sana." dengan "Urungkan" |
+
 ### Pola Peta Otak (`src/components/vocab/map/`)
 
 | Unsur | Aturan |
