@@ -41,7 +41,8 @@ Catatan Next.js 16: middleware sekarang bernama **`proxy.ts`**, dan ada beberapa
 ### Dashboard (`/`)
 - Sapaan sesuai jam, tanggal hari ini.
 - Pengingat laporan minggu ini (belum dibuat / masih draft), lengkap dengan nomor Week dan periode.
-- Statistik: topik selesai (x/y dan %), topik sedang dipelajari, total catatan, hari belajar dalam 7 hari terakhir (dihitung dari tanggal catatan).
+- Statistik: topik selesai (x/y dan %), topik sedang dipelajari, total catatan, hari belajar dalam 7 hari terakhir (dihitung dari tanggal catatan), istilah, dan sesi fokus Pomodoro hari ini.
+- "Sesi fokus": grafik menit fokus per hari (Senin–Minggu) dari timer Pomodoro.
 - "Fokus sekarang": topik yang sedang dipelajari dan topik yang targetnya terlambat atau jatuh dalam 14 hari.
 - Progres per subjek (progress bar), 4 catatan terbaru, antrian belajar (sumber yang belum selesai).
 - Halaman sambutan 4 langkah kalau belum ada subjek.
@@ -73,6 +74,9 @@ Catatan Next.js 16: middleware sekarang bernama **`proxy.ts`**, dan ada beberapa
 - Export: **PDF** (print browser), **Word (.docx)**, **salin teks format chat WhatsApp/Telegram**.
 - **Link publik** tanpa login, bisa dibuat dan dimatikan kapan saja. Di halaman publik juga bisa unduh PDF/Word.
 - Profil (nama, nomor & nama kelompok, nama mentor, tanggal mulai program) muncul di kepala laporan.
+
+### Timer Pomodoro (tombol mengambang di semua halaman)
+- Fokus · Istirahat · Istirahat panjang dengan lama yang bisa diatur, bunyi, notifikasi opsional, dan pojok yang bisa dipindah. Sesi fokus tersimpan ke `pomodoro_sessions` dan tampil di Dashboard. Spesifikasi: docs/SPEC_POMODORO.md.
 
 ### Auth
 - Login email + password. **Pendaftaran publik dimatikan**, akun dibuat manual di dashboard Supabase.
@@ -142,6 +146,7 @@ Semua tabel: `id uuid`, `user_id` (default `auth.uid()`), `created_at`, `updated
 | `profiles` | `full_name`, `group_number`, `group_name`, `mentor_name`, `program_start` | PK = `user_id` |
 | `weekly_reports` | `week_number` (0–52), `period_start/end`, 4 kolom `learning_*`, 4 kolom `project_*`, `links`, `status`, `sent_at`, `share_token` | unik (`user_id`, `week_number`) |
 | `study_languages` | `name`, `code` (ISO 639), `countries text[]` (alpha-2), `color`, `deleted_at` | unik (`user_id`, nama) di antara yang aktif |
+| `pomodoro_sessions` | `started_at`, `ended_at`, `planned_minutes`, `focus_seconds`, `completed` (tanpa `updated_at`: hanya select/insert/delete) | — |
 | `study_words` | `word`, `reading`, `meaning`, `example`, `notes`, `region` (alpha-2), `learned_on`, `deleted_at` | → `study_languages` (milik pengguna yang sama, dijaga trigger); unik (bahasa, kata) di antara yang aktif |
 
 Storage: bucket privat `documents`, policy berdasarkan folder `<user_id>/`.

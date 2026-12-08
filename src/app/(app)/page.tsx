@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
+import { FocusWeek } from "@/components/dashboard/focus-week";
 import { NoteCard } from "@/components/note-card";
 import { ResourceCard } from "@/components/resource-card";
 import { Shape, type ShapeColor, type ShapeKind } from "@/components/shape";
@@ -8,6 +9,7 @@ import { ChapterTitle, ProgressBar, StatusBadge } from "@/components/ui";
 import { TermMarquee, TermMarqueePause } from "@/components/vocab/term-marquee";
 import { requireUser } from "@/lib/auth";
 import { SUBJECT_COLORS } from "@/lib/constants";
+import { dateIn, focusWeek, minutesText, weekWindow, type FocusRow } from "@/lib/pomodoro/summary";
 import { getProfile, NOTE_SELECT, RESOURCE_SELECT } from "@/lib/queries";
 import { addDays, currentWeekInfo, weekLabel } from "@/lib/report-template";
 import type { NoteWithRefs, ResourceWithRefs, Subject, SyllabusItem, WeeklyReport } from "@/lib/types";
@@ -33,6 +35,8 @@ function isoDaysAgo(days: number) {
 
 export default async function DashboardPage() {
   const { supabase, email } = await requireUser();
+  const today = todayISO();
+  const focusWindow = weekWindow({ start: isoDaysAgo(6), end: addDays(today, 6) });
 
   const [
     subjectsRes,
@@ -46,6 +50,7 @@ export default async function DashboardPage() {
     termCountRes,
     nearTermsRes,
     latestTermsRes,
+    focusRes,
   ] = await Promise.all([
     supabase.from("subjects").select("*").order("updated_at", { ascending: false }),
     supabase.from("syllabus_items").select("id, subject_id, title, status, target_date").order("position"),
@@ -83,6 +88,13 @@ export default async function DashboardPage() {
       .order("learned_on", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(20),
+    // Pomodoro: focus sessions around today (the current Week is somewhere in
+    // today ± 6 days, read in the app's timezone below).
+    supabase
+      .from("pomodoro_sessions")
+      .select("started_at, focus_seconds, completed")
+      .gte("started_at", focusWindow.from)
+      .lt("started_at", focusWindow.to),
   ]);
 
   const subjects = (subjectsRes.data ?? []) as Subject[];
@@ -118,6 +130,11 @@ export default async function DashboardPage() {
     (t) => t.learned_on >= period.start && t.learned_on <= period.end,
   ).length;
   const latestTerms = (latestTermsRes.data ?? []) as { id: string; term: string }[];
+  const focusRows = (focusRes.data ?? []) as FocusRow[];
+  const focusDays = focusWeek(focusRows, period);
+  const focusToday = focusRows.filter((r) => dateIn(r.started_at) === today);
+  const sessionsToday = focusToday.filter((r) => r.completed).length;
+  const minutesToday = Math.round(focusToday.reduce((sum, r) => sum + r.focus_seconds, 0) / 60);
 
   const currentReport = ((reportsRes.data ?? []) as Pick<WeeklyReport, "id" | "week_number" | "status">[]).find(
     (r) => r.week_number === currentWeek,
@@ -178,7 +195,7 @@ export default async function DashboardPage() {
         </section>
       )}
 
-      <section className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5" aria-label="Ringkasan">
+      <section className="grid grid-cols-2 gap-3.5 sm:grid-cols-3" aria-label="Ringkasan">
         <Stat
           href="/subjects"
           label="Topik selesai"
@@ -218,7 +235,14 @@ export default async function DashboardPage() {
           hint={`${termsThisWeek} baru minggu ini`}
           tile="bg-text"
           mark={<Shape kind="plus" color="yellow" className="size-[0.8125rem]" />}
-          className="col-span-2 sm:col-span-1"
+        />
+        <Stat
+          href="#sesi-fokus"
+          label="Sesi fokus"
+          value={sessionsToday}
+          hint={`hari ini · ${minutesText(minutesToday)}`}
+          tile="bg-mark-red"
+          mark={<Shape kind="circle" color="paper" className="size-[0.8125rem]" />}
         />
       </section>
 
@@ -300,29 +324,36 @@ export default async function DashboardPage() {
           )}
         </section>
 
-        <section aria-labelledby="progres-subjek">
-          <ChapterTitle id="progres-subjek" number={nextChapter()} shape="square" color="green" title="Progres subjek" />
-          <ul className="card divide-y divide-border px-1.5">
-            {subjects.slice(0, 6).map((subject) => {
-              const own = topics.filter((t) => t.subject_id === subject.id);
-              const ownDone = own.filter((t) => t.status === "completed").length;
-              const pct = percent(ownDone, own.length);
-              return (
-                <li key={subject.id}>
-                  <Link href={`/subjects/${subject.id}`} className="block rounded-control px-3.5 py-3 hover:bg-surface-2/60">
-                    <div className="mb-2.5 flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate font-semibold">{subject.title}</span>
-                      <span className="shrink-0 font-display text-xs text-muted tabular-nums">
-                        {ownDone}/{own.length}
-                      </span>
-                    </div>
-                    <ProgressBar value={pct} className="h-2" barClassName={SUBJECT_COLORS[subject.color]?.bar} />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        <div className="space-y-11">
+          <section aria-labelledby="progres-subjek">
+            <ChapterTitle id="progres-subjek" number={nextChapter()} shape="square" color="green" title="Progres subjek" />
+            <ul className="card divide-y divide-border px-1.5">
+              {subjects.slice(0, 6).map((subject) => {
+                const own = topics.filter((t) => t.subject_id === subject.id);
+                const ownDone = own.filter((t) => t.status === "completed").length;
+                const pct = percent(ownDone, own.length);
+                return (
+                  <li key={subject.id}>
+                    <Link href={`/subjects/${subject.id}`} className="block rounded-control px-3.5 py-3 hover:bg-surface-2/60">
+                      <div className="mb-2.5 flex items-center justify-between gap-2 text-sm">
+                        <span className="truncate font-semibold">{subject.title}</span>
+                        <span className="shrink-0 font-display text-xs text-muted tabular-nums">
+                          {ownDone}/{own.length}
+                        </span>
+                      </div>
+                      <ProgressBar value={pct} className="h-2" barClassName={SUBJECT_COLORS[subject.color]?.bar} />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section id="sesi-fokus" aria-labelledby="sesi-fokus-judul" className="scroll-mt-28">
+            <ChapterTitle id="sesi-fokus-judul" number={nextChapter()} shape="circle" color="red" title="Sesi fokus" />
+            <FocusWeek days={focusDays} today={today} />
+          </section>
+        </div>
       </div>
 
       <section aria-labelledby="catatan-terbaru">
