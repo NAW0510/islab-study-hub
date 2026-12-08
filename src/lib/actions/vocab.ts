@@ -25,20 +25,25 @@ const EMBED_TIMEOUT_MS = 10_000;
 
 type EmbedOutcome = "ok" | "failed";
 
-async function invokeEmbed(
-  supabase: SupabaseClient,
-  body: { termIds?: string[]; domainIds?: string[]; mode?: "embed" | "reclassify" },
-): Promise<EmbedOutcome> {
+type EmbedBody = { termIds?: string[]; domainIds?: string[]; mode?: "embed" | "reclassify" };
+/** What vocab-embed answers about each term it classified. */
+type EmbedTerms = { id: string; domain_id: string | null }[];
+
+async function callEmbed(supabase: SupabaseClient, body: EmbedBody): Promise<{ outcome: EmbedOutcome; terms: EmbedTerms }> {
   try {
     const { data, error } = await supabase.functions.invoke("vocab-embed", { body, timeout: EMBED_TIMEOUT_MS });
-    if (error) return "failed";
+    if (error) return { outcome: "failed", terms: [] };
     // A failed map placement is not a failed embedding: the term is processed and
     // simply gets its position at the next "Susun ulang".
     const errors = ((data?.errors ?? []) as { stage?: string }[]).filter((e) => e.stage !== "place");
-    return errors.length > 0 ? "failed" : "ok";
+    return { outcome: errors.length > 0 ? "failed" : "ok", terms: (data?.terms ?? []) as EmbedTerms };
   } catch {
-    return "failed";
+    return { outcome: "failed", terms: [] };
   }
+}
+
+async function invokeEmbed(supabase: SupabaseClient, body: EmbedBody): Promise<EmbedOutcome> {
+  return (await callEmbed(supabase, body)).outcome;
 }
 
 function vocabDbError(error: { code?: string; message: string }): { error: string } {
@@ -347,6 +352,58 @@ export async function updateDomain(id: string, formData: FormData): Promise<Acti
 
   // The trigger cleared the prototype if name/description changed; rebuild it.
   await invokeEmbed(supabase, { domainIds: [id] });
+  revalidatePath("/", "layout");
+}
+
+export type PromoteResult = { error: string } | { domainId: string; moved: number; embed: EmbedOutcome };
+
+/**
+ * "Jadikan domain": a term too broad to be a term ("Biologi") becomes a
+ * domain, with the name, description, colour and parent confirmed in the
+ * dialog (see lib/vocab/broad-term.ts for when it is suggested). The term is
+ * deleted (undoPromote brings it back), then the terms the system may still
+ * move (pending / auto) are classified again with the new domain among the
+ * choices. Terms whose domain you chose yourself never move.
+ */
+export async function promoteTermToDomain(termId: string, formData: FormData): Promise<PromoteResult> {
+  const { supabase } = await requireUser();
+
+  const name = str(formData, "name").replace(/\s+/g, " ");
+  if (!name) return { error: "Nama domain wajib diisi." };
+  if (name.length > 60) return { error: "Nama domain maksimal 60 karakter." };
+
+  const { data, error } = await supabase
+    .from("vocab_domains")
+    .insert({
+      name,
+      description: str(formData, "description").slice(0, 1000),
+      color: asDomainColor(str(formData, "color")),
+      parent_id: optStr(formData, "parent_id"),
+    })
+    .select("id")
+    .single();
+  if (error) return vocabDbError(error);
+
+  const { error: deleteError } = await supabase.from("vocab_terms").update({ deleted_at: new Date().toISOString() }).eq("id", termId);
+  if (deleteError) {
+    revalidatePath("/", "layout");
+    return { error: `Domain “${name}” dibuat, tapi istilahnya gagal dihapus: ${vocabDbError(deleteError).error}` };
+  }
+
+  // Reclassifying rebuilds every prototype, the new domain's included.
+  const { outcome, terms } = await callEmbed(supabase, { mode: "reclassify" });
+  revalidatePath("/", "layout");
+  return { domainId: data.id, moved: terms.filter((t) => t.domain_id === data.id).length, embed: outcome };
+}
+
+/** Undo for promoteTermToDomain (the toast's "Urungkan"): the term comes back, the domain goes, terms are classified again. */
+export async function undoPromote(termId: string, domainId: string): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  const { error } = await supabase.from("vocab_terms").update({ deleted_at: null }).eq("id", termId);
+  if (error) return vocabDbError(error);
+  const { error: domainError } = await supabase.rpc("delete_vocab_domain", { p_id: domainId });
+  if (domainError) return vocabDbError(domainError);
+  await invokeEmbed(supabase, { mode: "reclassify" });
   revalidatePath("/", "layout");
 }
 

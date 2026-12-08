@@ -10,12 +10,15 @@ import type { SubjectRef, TopicRef, VocabDomain, VocabTerm } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
 import { cn, excerpt, normalizeSearch, todayISO } from "@/lib/utils";
 import { domainIndex, inDomain, suggestionsFor } from "@/lib/vocab/format";
+import { broadSuggestion, mentionCounts } from "@/lib/vocab/broad-term";
+import Link from "next/link";
 import { ListItemMotion, ViewSwap } from "../motion";
 import { Shape } from "../shape";
 import { NavSlot } from "../shell/nav-slot";
 import { SlideGroup } from "../slide-group";
 import { EmptyState, PageHeader } from "../ui";
 import { useToast } from "../toast";
+import { useBroadSuggestions, usePromotedToast } from "./broad-term";
 import { BulkAdd } from "./bulk-add";
 import { DetailDrawer } from "./detail-drawer";
 import { QuickAdd } from "./quick-add";
@@ -117,6 +120,8 @@ export function VocabBrowser({
   const activeDomains = new Set(terms.map((t) => t.domain_id).filter(Boolean)).size;
 
   const refresh = () => router.refresh();
+  const [broad, dismissBroad] = useBroadSuggestions(terms, domains);
+  const promotedToast = usePromotedToast(refresh);
 
   function removeTerm(term: VocabTerm) {
     setSelectedId(null);
@@ -142,7 +147,15 @@ export function VocabBrowser({
 
   function onSaved(result: Extract<SaveTermResult, { term: VocabTerm }>) {
     refresh();
-    if (result.embed === "failed") {
+    // Too broad to be a term ("Biologi")? Say so first; the drawer holds the suggestion.
+    const mentions = mentionCounts([...terms, result.term]).get(result.term.id) ?? 0;
+    if (broadSuggestion(result.term, domains, mentions)) {
+      toast({
+        message: `Istilah disimpan. “${result.term.term}” tampak seperti bidang ilmu, lebih cocok jadi domain.`,
+        actionLabel: "Lihat saran",
+        onAction: () => setSelectedId(result.term.id),
+      });
+    } else if (result.embed === "failed") {
       toast({ message: "Istilah disimpan, tapi klasifikasi tertunda. Coba proses lagi nanti." });
     } else if (result.term.domain_source === "pending") {
       toast({ message: "Istilah disimpan. Sistem ragu — pilih domainnya di daftar." });
@@ -175,21 +188,30 @@ export function VocabBrowser({
         />
       </div>
 
-      {(needReview > 0 || unprocessed > 0) && (
+      {(needReview > 0 || unprocessed > 0 || broad.size > 0) && (
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card bg-mark-yellow-soft px-5 py-3.5 text-sm">
           <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-control bg-mark-yellow">
             <Shape kind="circle" color="paper-ink" className="size-3" />
           </span>
           <span className="font-semibold">
-            {needReview > 0 && `${needReview} istilah menunggu domain`}
-            {needReview > 0 && unprocessed > 0 && " · "}
-            {unprocessed > 0 && `${unprocessed} belum diproses`}
+            {[
+              needReview > 0 && `${needReview} istilah menunggu domain`,
+              unprocessed > 0 && `${unprocessed} belum diproses`,
+              broad.size > 0 && `${broad.size} lebih cocok jadi domain`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
           <span className="ml-auto flex gap-2">
             {needReview > 0 && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => update({ status: "tinjau" })}>
                 Tinjau
               </button>
+            )}
+            {broad.size > 0 && (
+              <Link href="/studi/istilah/domain#saran-domain" className="btn btn-secondary btn-sm">
+                Lihat saran domain
+              </Link>
             )}
             {unprocessed > 0 && <RetryButton onDone={refresh} />}
           </span>
@@ -340,6 +362,13 @@ export function VocabBrowser({
           onChanged={refresh}
           onDelete={removeTerm}
           onPickTerm={setSelectedId}
+          broad={broad.get(selected.id) ?? null}
+          onDismissBroad={dismissBroad}
+          onPromoted={(promoted, result, parentName) => {
+            // The term is gone; its ?term= must not reopen the drawer on "Urungkan".
+            setSelectedId(null);
+            promotedToast(promoted, result, parentName);
+          }}
         />
       )}
     </>

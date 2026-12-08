@@ -190,6 +190,13 @@ UI pengelolaan domain menjelaskan bahwa **deskripsi domain memengaruhi klasifika
 
 Warna domain memakai token palet kategorikal `domain-1` … `domain-10` (lihat §8), bukan hex bebas, supaya serasi di mode terang dan gelap.
 
+**Istilah yang terlalu luas** (tambahan 8 Des 2026, permintaan Ngurah): istilah yang sebenarnya nama bidang ilmu ("Biologi") disarankan menjadi domain. Deteksinya murni teks di app, tanpa jaringan dan tanpa embedding (`src/lib/vocab/broad-term.ts`); cukup satu bukti:
+- definisinya menyebut ilmu atau bidang kajian ("ilmu yang mempelajari …", "cabang biologi yang …", "the study of …", "…を研究する学問"; "studi tentang" hanya dihitung bila namanya berbentuk nama bidang);
+- namanya ada di katalog nama bidang (id/en/ja);
+- namanya berbentuk nama bidang (…logi, …ika, …学) dan disebut di definisi ≥ `BROAD_MIN_MENTIONS` (3) istilah lain.
+
+Tidak ada saran bila domain dengan nama itu (atau terjemahannya di katalog) sudah ada. Indukan: "cabang X" di definisi, atau induk dari katalog, selalu domain tingkat atas yang sudah ada; selain itu domain utama. "Jadikan domain" membuat domain dengan nama dan deskripsi dari istilah itu (definisi Ngurah sendiri, tanpa teks buatan), menghapus istilahnya (soft delete), lalu mengklasifikasi ulang istilah `pending`/`auto` (mode `reclassify` di `vocab-embed`); "Urungkan" mengembalikan istilah dan menghapus domainnya. "Tetap istilah" menyembunyikan saran itu (diingat di peramban).
+
 ---
 
 ## 4. Fitur B — Peta Otak (`/vocab/map`)

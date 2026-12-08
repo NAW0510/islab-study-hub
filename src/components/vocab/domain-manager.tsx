@@ -6,16 +6,24 @@ import { GitMerge, Loader2, Pencil, Plus, Sparkles } from "lucide-react";
 import { createDomain, deleteDomain, mergeDomains, reclassifyAuto, updateDomain } from "@/lib/actions/vocab";
 import { callAction } from "@/lib/call-action";
 import type { ActionResult, VocabDomain } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { asDomainColor, DOMAIN_COLOR_LABELS, DOMAIN_COLORS, DOMAIN_TONE_CLASS } from "@/lib/vocab/seed-domains";
 import { ActionForm, SubmitButton } from "../action-form";
 import { DeleteButton } from "../action-buttons";
 import { PageHeader } from "../ui";
 import { useToast } from "../toast";
+import { BroadNotice, useBroadSuggestions, usePromotedToast, type BroadTerm } from "./broad-term";
 import { DomainChip } from "./domain-chip";
+import { DomainFields } from "./domain-fields";
 
-/** Manage fields and branches: edit, merge, delete, reclassify (spec §3.5). */
-export function DomainManager({ domains, termCounts }: { domains: VocabDomain[]; termCounts: Record<string, number> }) {
+/** Manage fields and branches: edit, merge, delete, reclassify (spec §3.5), and the terms that read like a field. */
+export function DomainManager({
+  domains,
+  termCounts,
+  terms,
+}: {
+  domains: VocabDomain[];
+  termCounts: Record<string, number>;
+  terms: BroadTerm[];
+}) {
   const router = useRouter();
   const toast = useToast();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -26,6 +34,12 @@ export function DomainManager({ domains, termCounts }: { domains: VocabDomain[];
   const fields = domains.filter((d) => !d.parent_id);
   const branchesOf = (id: string) => domains.filter((d) => d.parent_id === id);
   const refresh = () => router.refresh();
+  const [broad, dismissBroad] = useBroadSuggestions(terms, domains);
+  const promotedToast = usePromotedToast(refresh);
+  const broadTerms = terms.flatMap((term) => {
+    const suggestion = broad.get(term.id);
+    return suggestion ? [{ term, suggestion }] : [];
+  });
 
   function openForm(domain: VocabDomain | null) {
     setEditing(domain);
@@ -69,6 +83,32 @@ export function DomainManager({ domains, termCounts }: { domains: VocabDomain[];
           </>
         }
       />
+
+      {broadTerms.length > 0 && (
+        <section id="saran-domain" className="mb-8 scroll-mt-[calc(var(--nav-h,4rem)+1rem)]" aria-labelledby="saran-domain-judul">
+          <h2 id="saran-domain-judul" className="eyebrow text-text">
+            Saran domain · {broadTerms.length}
+          </h2>
+          <p className="mt-1 mb-3 text-sm text-muted">
+            Istilah ini tampak seperti bidang ilmu. Jadikan domain supaya istilah lain bisa masuk ke dalamnya, atau biarkan tetap istilah.
+          </p>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {broadTerms.map(({ term, suggestion }) => (
+              <li key={term.id}>
+                <BroadNotice
+                  variant="list"
+                  className="h-full"
+                  term={term}
+                  suggestion={suggestion}
+                  domainList={domains}
+                  onDismiss={dismissBroad}
+                  onPromoted={promotedToast}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {fields.length === 0 ? (
         <p className="card px-4 py-8 text-center text-sm text-muted">Belum ada domain.</p>
@@ -167,67 +207,10 @@ function DomainRow({
 }
 
 function DomainForm({ domain, fields, onDone }: { domain: VocabDomain | null; fields: VocabDomain[]; onDone: () => void }) {
-  const [color, setColor] = useState(asDomainColor(domain?.color ?? "domain-1"));
-  const parentChoices = fields.filter((f) => f.id !== domain?.id);
-
   return (
     <ActionForm action={domain ? updateDomain.bind(null, domain.id) : createDomain} onSuccess={onDone}>
       <h2 className="font-display text-lg font-semibold tracking-tight">{domain ? `Ubah ${domain.name}` : "Domain baru"}</h2>
-      <div className="mt-4 space-y-3">
-        <div>
-          <label className="label" htmlFor="dm-name">
-            Nama
-          </label>
-          <input id="dm-name" name="name" defaultValue={domain?.name} required maxLength={60} className="input" />
-        </div>
-        <div>
-          <label className="label" htmlFor="dm-desc">
-            Deskripsi
-          </label>
-          <textarea id="dm-desc" name="description" defaultValue={domain?.description} rows={2} maxLength={1000} className="input" />
-          <p className="hint">Dipakai untuk klasifikasi. Sebutkan kata kunci khas domain ini.</p>
-        </div>
-        <div>
-          <span className="label">Warna</span>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Warna domain">
-            {DOMAIN_COLORS.filter((c) => c !== "domain-none").map((c) => (
-              <label key={c} className="cursor-pointer" title={DOMAIN_COLOR_LABELS[c]}>
-                <input
-                  type="radio"
-                  name="color"
-                  value={c}
-                  checked={color === c}
-                  onChange={() => setColor(c)}
-                  className="sr-only"
-                />
-                <span
-                  className={cn(
-                    "flex size-7 items-center justify-center rounded-full border-2",
-                    color === c ? "border-text" : "border-transparent",
-                  )}
-                >
-                  <span className={cn("chip-tone size-4 rounded-full border-0 p-0", DOMAIN_TONE_CLASS[c])} style={{ backgroundColor: `var(--${c})` }} />
-                </span>
-                <span className="sr-only">{DOMAIN_COLOR_LABELS[c]}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        <div>
-          <label className="label" htmlFor="dm-parent">
-            Induk
-          </label>
-          <select id="dm-parent" name="parent_id" defaultValue={domain?.parent_id ?? ""} className="input">
-            <option value="">— Bidang (tanpa induk) —</option>
-            {parentChoices.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-          <p className="hint">Domain yang sudah punya cabang tidak bisa dijadikan cabang.</p>
-        </div>
-      </div>
+      <DomainFields idPrefix="dm" defaults={domain ?? {}} parents={fields.filter((f) => f.id !== domain?.id)} />
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" className="btn btn-ghost" onClick={onDone}>
           Batal

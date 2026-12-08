@@ -7,9 +7,11 @@ import { callAction } from "@/lib/call-action";
 import type { SubjectRef, TopicRef, VocabDomain, VocabTerm } from "@/lib/types";
 import { formatDate, todayISO } from "@/lib/utils";
 import { confidenceLabel, DOMAIN_SOURCE_LABELS, type DomainIndex } from "@/lib/vocab/format";
+import type { BroadSuggestion } from "@/lib/vocab/broad-term";
 import { weekMarker, weekNumberFor } from "@/lib/report-template";
 import dynamic from "next/dynamic";
 import { FormError } from "../action-form";
+import { BroadNotice, type OnPromoted } from "./broad-term";
 import { DomainChip } from "./domain-chip";
 import { SubjectTopicFields } from "./subject-topic-fields";
 import { TermDomains } from "./term-domains";
@@ -32,6 +34,9 @@ export function DetailDrawer({
   onChanged,
   onDelete,
   onPickTerm,
+  broad = null,
+  onDismissBroad,
+  onPromoted,
 }: {
   term: VocabTerm;
   domains: DomainIndex;
@@ -43,6 +48,10 @@ export function DetailDrawer({
   onChanged: () => void;
   onDelete: (term: VocabTerm) => void;
   onPickTerm: (id: string) => void;
+  /** "Lebih cocok jadi domain?" for this term, if it reads like a field. */
+  broad?: BroadSuggestion | null;
+  onDismissBroad?: (id: string) => void;
+  onPromoted?: OnPromoted;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(false);
@@ -118,6 +127,20 @@ export function DetailDrawer({
               )}
               {!term.embedded_at && <span className="chip chip-tone tone-warn">Belum diproses</span>}
             </div>
+
+            {broad && onDismissBroad && onPromoted && (
+              <BroadNotice
+                className="mt-4"
+                term={term}
+                suggestion={broad}
+                domainList={domainList}
+                onDismiss={onDismissBroad}
+                onPromoted={(promoted, result, parentName) => {
+                  dialogRef.current?.close();
+                  onPromoted(promoted, result, parentName);
+                }}
+              />
+            )}
 
             <TermDomains term={term} domains={domains} domainList={domainList} onChanged={onChanged} />
 

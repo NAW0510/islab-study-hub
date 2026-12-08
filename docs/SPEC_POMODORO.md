@@ -1,6 +1,6 @@
 # Spesifikasi: timer Pomodoro
 
-Status: dibangun di cabang `feat/pomodoro` (8 Des 2026). Migrasi `20261208120000_pomodoro_sessions.sql` sudah diterapkan di remote (8 Des 2026, dengan konfirmasi Ngurah; tanpa fungsi); ketujuh migrasi sinkron. Pola desain: docs/DESIGN_SYSTEM.md › Pola Pomodoro.
+Status: sudah di `main` (PR #23, 8 Des 2026). Migrasi `20261208120000_pomodoro_sessions.sql` sudah diterapkan di remote (8 Des 2026, dengan konfirmasi Ngurah; tanpa fungsi); ketujuh migrasi sinkron. Pola desain: docs/DESIGN_SYSTEM.md › Pola Pomodoro.
 
 ## 0. Ringkasan
 
