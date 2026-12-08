@@ -240,3 +240,5 @@ Permintaan Ngurah (5 Des 2026): istilah yang ditekan harus tetap memperlihatkan 
 - Berlaku di 2D dan ketiga tampilan 3D, bertahan saat berganti tampilan, dan hilang saat panel ditutup. SVG cadangan (tanpa WebGL/gerak) menggambar garis yang sama.
 - Tanpa perubahan database. Angka di `src/lib/study/tablet/config.ts` (`near`).
 
+**Status**: selesai dan sudah di `main` (PR #21, 5 Des 2026), tanpa perubahan database.
+
