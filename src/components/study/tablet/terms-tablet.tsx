@@ -17,8 +17,10 @@ import { visible3d, type Layout3dData } from "@/lib/vocab/map3d-model";
 import { extrasOf, fieldOf, firstSentence, type MapPoint } from "@/lib/vocab/map-model";
 import { decideWorldMode, probeWebGL2 } from "@/lib/vocab/library/world-mode";
 import { asDomainColor, DOMAIN_TONE_CLASS } from "@/lib/vocab/seed-domains";
+import { broadSuggestion, mentionCounts, type BroadSuggestion } from "@/lib/vocab/broad-term";
 import { SlideGroup } from "../../slide-group";
 import { useToast } from "../../toast";
+import { BroadNotice, PromoteDialog, useBroadSuggestions, usePromotedToast, type OnPromoted } from "../../vocab/broad-term";
 import type { Theme } from "../../vocab/map/scenes/common";
 import { defaultView, VIEW_KEYS, viewInfo, VIEWS, type View3d } from "../../vocab/map/scenes/views";
 import { useLayout3d } from "../../vocab/map/use-layout-3d";
@@ -125,6 +127,18 @@ export function TermsTablet({
   const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
 
   const domainIdx = useMemo(() => domainIndex(domains), [domains]);
+  // Terms too broad to be terms ("Biologi"): offered as domains in the term's panel and after adding one.
+  const [broad, dismissBroad] = useBroadSuggestions(terms, domains);
+  const [promoting, setPromoting] = useState<{ term: VocabTerm; suggestion: BroadSuggestion } | null>(null);
+  const refreshPage = useCallback(() => router.refresh(), [router]);
+  const promotedToast = usePromotedToast(refreshPage);
+  const onPromoted = useCallback<OnPromoted>(
+    (term, result, parentName) => {
+      setSelected((id) => (id === term.id ? null : id));
+      promotedToast(term, result, parentName);
+    },
+    [promotedToast],
+  );
   const fields = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of points) {
@@ -586,6 +600,16 @@ export function TermsTablet({
               })}
               <span className="chip bg-surface-2 text-muted">W{weekNumberFor(programStart, point.learned_on)}</span>
             </div>
+            {broad.has(point.id) && (
+              <BroadNotice
+                className="mt-4"
+                term={point}
+                suggestion={broad.get(point.id) as BroadSuggestion}
+                domainList={domains}
+                onDismiss={dismissBroad}
+                onPromoted={onPromoted}
+              />
+            )}
             <NearList near={near} byId={byId} domainIdx={domainIdx} onPick={pickTerm} />
             <div className="mt-5 flex flex-wrap gap-2">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenTerm(point.id)}>
@@ -618,13 +642,33 @@ export function TermsTablet({
               topics={topics}
               existing={existing}
               onSaved={(result) => {
-                toast({ message: `“${result.term.term}” disimpan.` });
+                const mentions = mentionCounts([...terms, result.term]).get(result.term.id) ?? 0;
+                const suggestion = broadSuggestion(result.term, domains, mentions);
+                toast(
+                  suggestion
+                    ? {
+                        message: `“${result.term.term}” disimpan. Tampak seperti bidang ilmu, lebih cocok jadi domain.`,
+                        actionLabel: "Jadikan domain",
+                        onAction: () => setPromoting({ term: result.term, suggestion }),
+                      }
+                    : { message: `“${result.term.term}” disimpan.` },
+                );
                 router.refresh();
               }}
               onOpenExisting={(id) => pickTerm(byId.has(id) ? id : null)}
             />
           </div>
         </section>
+      )}
+
+      {promoting && (
+        <PromoteDialog
+          term={promoting.term}
+          suggestion={promoting.suggestion}
+          domainList={domains}
+          onClose={() => setPromoting(null)}
+          onPromoted={(result, parentName) => onPromoted(promoting.term, result, parentName)}
+        />
       )}
     </div>
   );

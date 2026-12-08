@@ -84,6 +84,21 @@ export const VOCAB_CONFIG = {
    */
   MULTI_SUGGEST_MARGIN: 0.05,
 
+  // ── Istilah terlalu luas: saran "Jadikan domain" ──────────────────────
+  /**
+   * ASUMSI AWAL, wajib dikalibrasi dari istilah nyata.
+   * Istilah seperti "Biologi" lebih cocok jadi domain daripada istilah.
+   * Sinyal kuatnya (definisi yang menyebutnya ilmu atau bidang kajian,
+   * atau nama bidang ilmu yang dikenal) cukup sendiri. Nama yang hanya
+   * BERBENTUK nama bidang (…logi, …ika, …学) baru dihitung kalau istilah itu
+   * juga disebut di definisi minimal sekian istilah lain: "Teknologi" atau
+   * "Karakteristik" berbentuk sama tapi jarang jadi payung istilah lain.
+   * Sistem hanya MENYARANKAN; domain selalu kamu yang membuat.
+   * Dibaca aplikasi saja, jadi mengubahnya tidak perlu deploy ulang Edge
+   * Function. Logikanya di src/lib/vocab/broad-term.ts.
+   */
+  BROAD_MIN_MENTIONS: 3,
+
   // ── Label keyakinan di UI (dari selisih yang sama) ────────────────────
   /** Selisih ≥ ini → "Tinggi". */
   CONFIDENCE_HIGH_MARGIN: 0.08,
