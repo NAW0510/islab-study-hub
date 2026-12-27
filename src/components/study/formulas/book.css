@@ -175,6 +175,34 @@
   .atlas[data-panel] .rumus-pages {
     display: none;
   }
+  /* Three buttons in one row: their names are enough. */
+  .rumus > .atlas-side .atlas-actions svg {
+    display: none;
+  }
+  /* The filters stay: one row of pills under the buttons, to swipe through. */
+  .rumus .atlas-legend {
+    display: flex;
+    gap: 0.375rem;
+    margin-inline: -1rem;
+    padding: 0.125rem 1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .rumus .atlas-legend > li {
+    flex: none;
+  }
+  .rumus .atlas-legend-item {
+    min-height: 2.25rem;
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+    border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+  }
+  .rumus .atlas-legend-item[aria-pressed="true"] {
+    color: var(--bg);
+    background: var(--text);
+  }
 }
 
 /* Crafting: the collection's own UI steps aside for the table's. */
@@ -218,9 +246,15 @@
     padding-right: 28rem;
   }
 }
+/* Phones: it scrolls under the book's head, not behind it. */
 @media (max-width: 60rem) {
   .rumus-wall[data-flat] .rumus-wall-reach {
-    padding-top: calc(var(--nav-h, 6.25rem) + 13.5rem);
+    top: calc(var(--nav-h, 6.25rem) + 15.75rem);
+    padding-top: 1rem;
+  }
+  .atlas[data-panel] .rumus-wall[data-flat] .rumus-wall-reach {
+    top: var(--nav-h, 6.25rem);
+    padding-bottom: 62dvh;
   }
 }
 @media (prefers-reduced-transparency: reduce) {

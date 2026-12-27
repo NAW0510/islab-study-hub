@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { TABLE_CONFIG } from "@/lib/study/formulas/config";
 import { clampTurn, columnsOf, maxTurn, rowsFor, turnTo } from "@/lib/study/formulas/sheets";
@@ -112,18 +112,25 @@ export function FormulaSheets({
     // The click that ends a drag is not a pick (it comes right after this).
     window.setTimeout(() => (drag.current = null), 0);
   };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    go(Math.round(turn) + (e.key === "ArrowRight" ? 1 : -1));
-  };
+  // ← → turn it from a sheet, and from nowhere in particular: a sheet that turns out of view takes the focus with it.
+  useEffect(() => {
+    if (flat || hidden) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target !== document.body && !root.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+      go(Math.round(turnRef.current) + (e.key === "ArrowRight" ? 1 : -1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [flat, hidden, go]);
 
   const firstShown = Math.round(turn) * rows + 1;
   const lastShown = Math.min(count, (Math.round(turn) + columns) * rows);
 
   return (
     <div className="rumus-wall" data-flat={flat || undefined} data-hidden={hidden || undefined} inert={hidden}>
-      <div ref={root} className="rumus-wall-reach" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onKeyDown={onKey}>
+      <div ref={root} className="rumus-wall-reach" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <ul className="rumus-sheets" aria-label="Rumus">
           {shown.map(({ formula, color, field, index }) => (
             <Sheet
