@@ -201,7 +201,7 @@ Ukuran: sekitar 6.400 baris TypeScript/TSX/SQL/CSS.
 - ✅ Hologram 3D tablet = Peta Otak 3D layar penuh sudah di `main` (PR #19): Luar angkasa · Otak · Kubus dengan detail yang sama, bisa diputar seperti layar penuh. Tanpa perubahan database.
 - ✅ Kedekatan istilah di tablet sudah di `main` (PR #21): istilah yang ditekan memperlihatkan istilah terdekatnya (daftar dengan skor, garis, nama, dan bingkai kamera) di 2D dan 3D, seperti Peta Otak layar penuh. Tanpa perubahan database.
 - ✅ Ruang Studi sudah di `main` (PR #15): Kosakata menjadi Istilah Teknis di dalam Ruang Studi, Perpustakaan dengan rak buku, halaman Bahasa, dan atlas hologram di buku Bahasa. Migrasi `20261127120000_study_languages.sql` sudah diterapkan di remote (28 Nov 2026); riwayat migrasi lokal dan remote sinkron.
-- 🚧 Buku Rumus (27 Des 2026) selesai di cabang `feat/rumus`, belum di `main`: meja crafting, koleksi, Susun ulang, dan halaman Daftar. Migrasi `20261227120000_study_formulas.sql` sudah diterapkan di remote (27 Des 2026); riwayat migrasi lokal dan remote sinkron.
+- ✅ Buku Rumus sudah di `main` (PR #25, 27 Des 2026): meja crafting, koleksi, Susun ulang, dan halaman Daftar. Migrasi `20261227120000_study_formulas.sql` sudah diterapkan di remote (27 Des 2026); riwayat migrasi lokal dan remote sinkron.
 - 🔜 Fase 5 (eksplorasi, opsional): tampilan 3D sudah ada; butir lain di spec §10 dipilih nanti. Kalibrasi ambang klasifikasi menunggu ±30 istilah nyata.
 - ⚠️ Belum terlihat tanda deploy ke Vercel.
 - ⚠️ Tidak ada fitur lupa/ganti password di app. Reset hanya lewat SQL di Supabase.
