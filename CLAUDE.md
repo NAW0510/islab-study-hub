@@ -4,6 +4,7 @@
 - Spesifikasi fitur Kosakata, Peta Otak, dan redesign UI: docs/SPEC_KOSAKATA_PETA_OTAK.md
 - Spesifikasi Ruang Studi (Istilah Teknis, Bahasa, atlas): docs/SPEC_RUANG_STUDI.md
 - Spesifikasi timer Pomodoro: docs/SPEC_POMODORO.md
+- Spesifikasi buku Rumus: docs/SPEC_RUMUS.md
 - Kerjakan per fase sesuai §10 di spec dan ikuti aturan §0. Jangan jalankan migrasi atau deploy ke Supabase remote tanpa konfirmasiku.
 
 ## Status

@@ -1,3 +1,5 @@
+import type { StoredRow } from "./study/formulas/tree";
+
 // Mirrors supabase/schema.sql. Regenerate-able later with `supabase gen types`.
 
 export type Status = "not_started" | "in_progress" | "completed";
@@ -144,6 +146,46 @@ export interface StudyWord {
   learned_on: string;
   created_at: string;
   updated_at: string;
+}
+
+// ── Ruang Studi › Rumus (mirrors the study_formulas migration) ───────────────
+
+/** What one symbol of a formula stands for, in the user's own words. */
+export interface FormulaSymbol {
+  /** Its LaTeX, as symbolsOf() (lib/study/formulas/latex.ts) lists it. */
+  tex: string;
+  meaning: string;
+}
+
+export interface StudyFormula {
+  id: string;
+  name: string;
+  /** The blocks it is made of (lib/study/formulas/tree.ts); `latex` is derived from it on the server. */
+  tree: StoredRow;
+  latex: string;
+  /** Written by the user: what it is for, when it holds. */
+  meaning: string;
+  symbols: FormulaSymbol[];
+  /** An Istilah Teknis domain, chosen by the user; never guessed. */
+  domain_id: string | null;
+  learned_on: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type FormulaPlayMode = "mudah" | "sulit";
+
+/** One round of "Susun ulang". */
+export interface FormulaPlay {
+  id: string;
+  formula_id: string;
+  mode: FormulaPlayMode;
+  /** False: given up. */
+  solved: boolean;
+  seconds: number;
+  mistakes: number;
+  hints: number;
+  played_at: string;
 }
 
 export type ReportStatus = "draft" | "sent";
