@@ -4,6 +4,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { ATLAS_CONFIG } from "@/lib/study/atlas/config";
 import { countryAt, focusFrame, MAP_HEIGHT, project, unproject, type AtlasData } from "@/lib/study/atlas/geo";
+import { canvasTexture, clamp01, createBeam, createShadow, easeIn, easeInOut, easeOut, pageEdges, placeBook as place, poseAbove, poseOnRect as poseOn, rgb, span, type Pose } from "../book/stage";
 import type { AtlasMesh } from "./atlas-mesh";
 
 /**
@@ -80,17 +81,6 @@ export type Hologram = {
 
 const { map: MAP, book: BOOK, camera: CAM, open: OPEN, close: CLOSE, holo: HOLO } = ATLAS_CONFIG;
 
-const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
-const span = (t: number, start: number, length: number) => clamp01((t - start) / length);
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const easeOut = (t: number) => 1 - (1 - t) ** 3;
-const easeIn = (t: number) => t * t * t;
-
-function rgb(css: string): THREE.Color {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(css);
-  return m ? new THREE.Color(parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255) : new THREE.Color(0.5, 0.8, 0.9);
-}
-
 // ------------------------------------------------------------------ shaders
 
 const FILL_VERTEX = /* glsl */ `
@@ -142,31 +132,6 @@ const FILL_FRAGMENT = /* glsl */ `
     alpha *= mix(1.0, ${HOLO.DIM.toFixed(2)}, uDim * (1.0 - selected));
     alpha += smoothstep(-0.025, 0.0, edge) * 0.6;
     gl_FragColor = vec4(colour * (1.0 + 0.25 * hover), alpha * uAlpha);
-  }
-`;
-
-const BEAM_VERTEX = /* glsl */ `
-  attribute float aRise;
-  varying float vRise;
-  varying vec2 vUv;
-  void main() {
-    vRise = aRise;
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const BEAM_FRAGMENT = /* glsl */ `
-  uniform vec3 uColour;
-  uniform float uIntensity;
-  uniform float uTime;
-  varying float vRise;
-  varying vec2 vUv;
-  void main() {
-    float fall = pow(1.0 - vRise, 1.6);
-    float streaks = 0.65 + 0.35 * sin(vUv.x * 40.0 + uTime * 0.7) * sin(vUv.x * 13.0 - uTime * 0.4);
-    float pulse = 0.8 + 0.2 * sin((vRise * 9.0 - uTime * 1.6) * 6.2831);
-    gl_FragColor = vec4(uColour, fall * streaks * pulse * uIntensity);
   }
 `;
 
@@ -291,29 +256,6 @@ function drawSpread(data: AtlasData, colors: HologramColors, aspect: number): HT
   return canvas;
 }
 
-/** Page edges: fine paper lines. */
-function drawEdges(colors: HologramColors): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = 8;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-  ctx.fillStyle = colors.paper;
-  ctx.fillRect(0, 0, 8, 64);
-  ctx.fillStyle = colors.ink;
-  for (let y = 1; y < 64; y += 3) {
-    ctx.globalAlpha = 0.05 + 0.05 * ((y * 7) % 3);
-    ctx.fillRect(0, y, 8, 1);
-  }
-  return canvas;
-}
-
-function texture(canvas: HTMLCanvasElement) {
-  const t = new THREE.CanvasTexture(canvas);
-  t.colorSpace = THREE.NoColorSpace; // shown as written, like the library
-  t.anisotropy = 4;
-  return t;
-}
-
 // ------------------------------------------------------------------ the scene
 
 export async function createHologram(opts: HologramOptions): Promise<Hologram> {
@@ -351,7 +293,7 @@ export async function createHologram(opts: HologramOptions): Promise<Hologram> {
   const book = new THREE.Group();
   scene.add(book);
   stamp("renderer");
-  const spreadTex = keep(texture(drawSpread(data, colors, opts.aspect)));
+  const spreadTex = keep(canvasTexture(drawSpread(data, colors, opts.aspect)));
   stamp("spread");
   const rightTex = spreadTex.clone();
   rightTex.repeat.set(0.5, 1);
@@ -365,10 +307,10 @@ export async function createHologram(opts: HologramOptions): Promise<Hologram> {
   leftTex.needsUpdate = true;
   keep(rightTex);
   keep(leftTex);
-  const edgeTex = keep(texture(drawEdges(colors)));
+  const edgeTex = keep(canvasTexture(pageEdges(colors.paper, colors.ink)));
   edgeTex.wrapS = edgeTex.wrapT = THREE.RepeatWrapping;
   edgeTex.repeat.set(1, 3);
-  const coverTex = keep(texture(opts.cover));
+  const coverTex = keep(canvasTexture(opts.cover));
 
   const shade = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
   const edgeMat = keep(new THREE.MeshBasicMaterial({ map: edgeTex, color: shade(new THREE.Color(1, 1, 1), 0.92) }));
@@ -423,21 +365,7 @@ export async function createHologram(opts: HologramOptions): Promise<Hologram> {
   }
 
   // A soft shadow under the book.
-  const shadowCanvas = document.createElement("canvas");
-  shadowCanvas.width = shadowCanvas.height = 128;
-  {
-    const ctx = shadowCanvas.getContext("2d") as CanvasRenderingContext2D;
-    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
-    g.addColorStop(0, "rgba(0,0,0,0.38)");
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-  }
-  const shadow = new THREE.Mesh(
-    keep(new THREE.PlaneGeometry(1, 1)),
-    keep(new THREE.MeshBasicMaterial({ map: keep(texture(shadowCanvas)), transparent: true, depthWrite: false })),
-  );
-  shadow.rotation.x = -Math.PI / 2;
+  const { mesh: shadow, material: shadowMaterial } = createShadow(keep);
   scene.add(shadow);
 
   // ---------------------------------------------------------------- the map
@@ -581,29 +509,7 @@ export async function createHologram(opts: HologramOptions): Promise<Hologram> {
     [W * 0.42, -H * 0.3],
     [-W * 0.42, -H * 0.3],
   ].map(([x, z]) => [x * restScale, z * restScale]).map(([x, z]) => new THREE.Vector3(restTop.x + x, restTop.y + 0.01, restTop.z + z));
-  const beamPos: number[] = [];
-  const beamRise: number[] = [];
-  const beamUv: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    const quad = [baseCorners[i], baseCorners[j], topCorners[j], baseCorners[i], topCorners[j], topCorners[i]];
-    const rises = [0, 0, 1, 0, 1, 1];
-    const us = [i, i + 1, i + 1, i, i + 1, i];
-    quad.forEach((p, k) => {
-      beamPos.push(p.x, p.y, p.z);
-      beamRise.push(rises[k]);
-      beamUv.push(us[k] / 4, rises[k]);
-    });
-  }
-  const beamGeometry = keep(new THREE.BufferGeometry());
-  beamGeometry.setAttribute("position", new THREE.Float32BufferAttribute(beamPos, 3));
-  beamGeometry.setAttribute("aRise", new THREE.Float32BufferAttribute(beamRise, 1));
-  beamGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(beamUv, 2));
-  const beamUniforms = { uColour: { value: holo.clone() }, uIntensity: { value: 0 }, uTime: { value: 0 } };
-  const beamMaterial = keep(
-    new THREE.ShaderMaterial({ vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT, uniforms: beamUniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  const beam = new THREE.Mesh(beamGeometry, beamMaterial);
+  const { mesh: beam, material: beamMaterial, uniforms: beamUniforms } = createBeam(baseCorners, topCorners, holo, keep);
   beam.renderOrder = 1;
   scene.add(beam);
 
@@ -730,40 +636,10 @@ export async function createHologram(opts: HologramOptions): Promise<Hologram> {
 
   // ---------------------------------------------------------------- the book's poses
   /** The book standing on its sheet's rect, facing the camera at its BOOK pose. */
-  const poseOnRect = (rect: DOMRect) => {
-    const cam = new THREE.PerspectiveCamera(CAM.FOV, viewWidth / viewHeight, 0.05, 200);
-    cam.position.set(...CAM.BOOK.position);
-    cam.lookAt(new THREE.Vector3(...CAM.BOOK.target));
-    cam.updateMatrixWorld(true);
-    const tanHalf = Math.tan(THREE.MathUtils.degToRad(CAM.FOV / 2));
-    const depth = (H * viewHeight) / (2 * tanHalf * Math.max(1, rect.height));
-    const ndc = new THREE.Vector3(((rect.left + rect.width / 2) / viewWidth) * 2 - 1, -(((rect.top + rect.height / 2) / viewHeight) * 2 - 1), 0.5);
-    const dir = ndc.unproject(cam).sub(cam.position).normalize();
-    const forward = new THREE.Vector3();
-    cam.getWorldDirection(forward);
-    const along = depth / Math.max(0.2, dir.dot(forward));
-    const coverCentre = cam.position.clone().addScaledVector(dir, along);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-    const backward = forward.clone().negate();
-    // Book axes: X along the sheet's width, +Y (the cover's face) toward the camera, -Z up the screen.
-    const basis = new THREE.Matrix4().makeBasis(right, backward, up.clone().negate());
-    const quaternion = new THREE.Quaternion().setFromRotationMatrix(basis);
-    const position = coverCentre.clone().addScaledVector(backward, -T);
-    return { position, quaternion };
-  };
-  const restPose = { position: new THREE.Vector3(...BOOK.REST), quaternion: new THREE.Quaternion() };
-  const rest = { ...restPose, scale: restScale };
-  const startPose = opts.from
-    ? { ...poseOnRect(opts.from), scale: 1 }
-    : { position: restPose.position.clone().add(new THREE.Vector3(0, 0.9, 0.6)), quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.9, 0, 0)), scale: restScale };
-  /** Between two poses; `k` 0 is `from`. The book shrinks toward its resting size as it lands. */
-  const placeBook = (from: { position: THREE.Vector3; quaternion: THREE.Quaternion; scale: number }, to: typeof from, k: number, arc: number) => {
-    book.position.lerpVectors(from.position, to.position, k);
-    book.position.y += Math.sin(Math.PI * k) * arc;
-    book.quaternion.slerpQuaternions(from.quaternion, to.quaternion, k);
-    book.scale.setScalar(from.scale + (to.scale - from.scale) * k);
-  };
+  const poseOnRect = (rect: DOMRect) => poseOn(rect, { width: viewWidth, height: viewHeight }, { fov: CAM.FOV, ...CAM.BOOK }, { height: H, thickness: T });
+  const rest: Pose = { position: new THREE.Vector3(...BOOK.REST), quaternion: new THREE.Quaternion(), scale: restScale };
+  const startPose: Pose = opts.from ? poseOnRect(opts.from) : poseAbove(rest);
+  const placeBook = (from: Pose, to: Pose, k: number, arc: number) => place(book, from, to, k, arc);
 
   // ---------------------------------------------------------------- input
   const raycaster = new THREE.Raycaster();
@@ -907,7 +783,6 @@ export async function createHologram(opts: HologramOptions): Promise<Hologram> {
   let clock = 0;
   let t = 0; // timeline of the opening (s)
   let closeT = 0;
-  type Pose = { position: THREE.Vector3; quaternion: THREE.Quaternion; scale: number };
   let closing: { to: Pose | null; from: Pose; resolve: () => void; fromPos: THREE.Vector3; fromTarget: THREE.Vector3; startShift: number } | null = null;
   let started = false;
   let covered = false;
@@ -981,7 +856,7 @@ export async function createHologram(opts: HologramOptions): Promise<Hologram> {
     shadow.position.set(book.position.x, BOOK.REST[1] - 0.001, book.position.z);
     const shadowSize = W * 2.4 * restScale * (0.6 + 0.4 * lift);
     shadow.scale.set(shadowSize, H * 2 * restScale, 1);
-    (shadow.material as THREE.MeshBasicMaterial).opacity = lift * (dark ? 0.9 : 0.55);
+    shadowMaterial.opacity = lift * (dark ? 0.9 : 0.55);
 
     // The fog closes over the library (and clears when closing).
     backdrop.style.opacity = String(fog);
@@ -1133,8 +1008,8 @@ export async function createHologram(opts: HologramOptions): Promise<Hologram> {
         pin.visible = false;
         closeT = 0;
         closing = {
-          from: { position: restPose.position.clone(), quaternion: restPose.quaternion.clone(), scale: restScale },
-          to: to ? { ...poseOnRect(to), scale: 1 } : null,
+          from: rest,
+          to: to ? poseOnRect(to) : null,
           resolve,
           fromPos: camPos.clone(),
           fromTarget: camTarget.clone(),

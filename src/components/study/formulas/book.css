@@ -1,0 +1,264 @@
+/*
+ * The Rumus book (components/study/formulas/formulas-book.tsx): the
+ * collection's sheets of coloured glass over the 3D crafting table. The book's
+ * frame (backdrop, left column, panel) is the atlas's, in globals.css.
+ */
+
+/* A formula that shrinks to stay inside its box (tex.tsx). */
+.craft-fit {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+}
+.craft-fit-inner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) scale(var(--fit, 1));
+}
+
+/* ── The collection ───────────────────────────────────────────────────── */
+.rumus-wall,
+.rumus-wall-reach {
+  position: absolute;
+  inset: 0;
+}
+.rumus-wall-reach {
+  touch-action: pan-y pinch-zoom;
+  cursor: grab;
+}
+.rumus-wall-reach:active {
+  cursor: grabbing;
+}
+.atlas:not([data-ready]) .rumus-wall,
+.rumus-wall[data-hidden] {
+  pointer-events: none;
+}
+.rumus-sheets {
+  pointer-events: none;
+}
+/* Laid onto its place by the scene (matrix3d); its layout size is TABLE_CONFIG.sheets.PX. */
+.rumus-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300px;
+  height: 178px;
+  transform-origin: 0 0;
+  visibility: hidden;
+}
+.rumus-sheet > button {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 0.875rem 1rem;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  border: 1.5px solid color-mix(in srgb, var(--sheet) 60%, transparent);
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--sheet) 9%, transparent) 0 1px, transparent 1px 4px),
+    color-mix(in srgb, var(--sheet) 9%, color-mix(in srgb, var(--bg) 62%, transparent));
+  transition:
+    background-color var(--dur-fast) var(--ease-std),
+    border-color var(--dur-fast) var(--ease-std),
+    opacity var(--dur-base, 0.24s) var(--ease-std);
+}
+/* Corner brackets, as around the Bahasa map. */
+.rumus-sheet > button::before,
+.rumus-sheet > button::after {
+  position: absolute;
+  inset: -9px;
+  pointer-events: none;
+  content: "";
+  --b: var(--sheet);
+  --l: 20px;
+  --t: 2px;
+  background:
+    linear-gradient(var(--b), var(--b)) 0 0 / var(--l) var(--t),
+    linear-gradient(var(--b), var(--b)) 0 0 / var(--t) var(--l),
+    linear-gradient(var(--b), var(--b)) 100% 0 / var(--l) var(--t),
+    linear-gradient(var(--b), var(--b)) 100% 0 / var(--t) var(--l),
+    linear-gradient(var(--b), var(--b)) 0 100% / var(--l) var(--t),
+    linear-gradient(var(--b), var(--b)) 0 100% / var(--t) var(--l),
+    linear-gradient(var(--b), var(--b)) 100% 100% / var(--l) var(--t),
+    linear-gradient(var(--b), var(--b)) 100% 100% / var(--t) var(--l);
+  background-repeat: no-repeat;
+}
+.rumus-sheet > button::after {
+  display: none;
+}
+.rumus-sheet > button:hover,
+.rumus-sheet[data-picked] > button {
+  border-color: var(--sheet);
+  background-color: color-mix(in srgb, var(--sheet) 20%, color-mix(in srgb, var(--bg) 70%, transparent));
+}
+.rumus-sheet > button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.rumus-sheet[data-dim] > button {
+  opacity: 0.45;
+}
+.rumus-sheet[data-dim] > button:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.rumus-sheet-name {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rumus-sheet-name::before {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.45rem;
+  border-radius: 999px;
+  background: var(--sheet);
+  content: "";
+}
+.rumus-sheet-tex {
+  flex: 1;
+  margin-top: 0.25rem;
+  font-size: 1.35rem;
+}
+.rumus-pages {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.125rem 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  font-size: 0.8125rem;
+  translate: -50% 0;
+}
+.rumus-pages,
+.rumus-empty {
+  opacity: 0;
+  transition: opacity 0.4s var(--ease-std);
+}
+.atlas[data-ready] :is(.rumus-pages, .rumus-empty) {
+  opacity: 1;
+}
+.rumus-wall[data-hidden] .rumus-pages {
+  opacity: 0;
+}
+.rumus-empty {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  width: min(26rem, calc(100vw - 3rem));
+  text-align: center;
+  translate: -50% 0;
+}
+@media (min-width: 60rem) {
+  .rumus-pages,
+  .rumus-empty {
+    left: calc(50% + 7.5rem);
+  }
+  .atlas[data-panel] .rumus-pages {
+    left: calc(50% - 5rem);
+  }
+}
+@media (max-width: 60rem) {
+  .atlas[data-panel] .rumus-pages {
+    display: none;
+  }
+  /* Three buttons in one row: their names are enough. */
+  .rumus > .atlas-side .atlas-actions svg {
+    display: none;
+  }
+  /* The filters stay: one row of pills under the buttons, to swipe through. */
+  .rumus .atlas-legend {
+    display: flex;
+    gap: 0.375rem;
+    margin-inline: -1rem;
+    padding: 0.125rem 1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .rumus .atlas-legend > li {
+    flex: none;
+  }
+  .rumus .atlas-legend-item {
+    min-height: 2.25rem;
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+    border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+  }
+  .rumus .atlas-legend-item[aria-pressed="true"] {
+    color: var(--bg);
+    background: var(--text);
+  }
+}
+
+/* Crafting: the collection's own UI steps aside for the table's. */
+.rumus[data-crafting] > .atlas-side {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Without the scene the sheets are a plain grid that scrolls. */
+.rumus[data-mode="dom"] .atlas-stage {
+  display: none;
+}
+.rumus-wall[data-flat] {
+  transition: opacity 0.3s var(--ease-std);
+}
+.rumus-wall[data-flat][data-hidden] {
+  opacity: 0;
+}
+.rumus-wall[data-flat] .rumus-wall-reach {
+  overflow-y: auto;
+  padding: calc(var(--nav-h, 6.25rem) + 1.75rem) 1.5rem 6rem;
+  touch-action: auto;
+  cursor: auto;
+}
+.rumus-wall[data-flat] .rumus-sheets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1.75rem;
+}
+.rumus-wall[data-flat] .rumus-sheet {
+  position: relative;
+  width: auto;
+  height: 11rem;
+  visibility: visible;
+}
+@media (min-width: 60rem) {
+  .rumus-wall[data-flat] .rumus-wall-reach {
+    padding-left: 19rem;
+  }
+  .atlas[data-panel] .rumus-wall[data-flat] .rumus-wall-reach {
+    padding-right: 28rem;
+  }
+}
+/* Phones: it scrolls under the book's head, not behind it. */
+@media (max-width: 60rem) {
+  .rumus-wall[data-flat] .rumus-wall-reach {
+    top: calc(var(--nav-h, 6.25rem) + 15.75rem);
+    padding-top: 1rem;
+  }
+  .atlas[data-panel] .rumus-wall[data-flat] .rumus-wall-reach {
+    top: var(--nav-h, 6.25rem);
+    padding-bottom: 62dvh;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rumus-sheet > button {
+    background: color-mix(in srgb, var(--sheet) 12%, var(--surface));
+  }
+}

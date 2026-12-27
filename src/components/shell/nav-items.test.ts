@@ -10,6 +10,7 @@ describe("subNavFor", () => {
     expect(subNavFor("/studi/istilah")).toEqual({ back: "istilah" });
     expect(subNavFor("/studi/istilah/domain")).toEqual({ back: "istilah" });
     expect(subNavFor("/studi/bahasa")).toEqual({ back: "bahasa" });
+    expect(subNavFor("/studi/rumus")).toEqual({ back: "rumus" });
   });
 
   it("adds the 2D/3D switch on the full Peta Otak", () => {

@@ -173,6 +173,8 @@ Transisi hanya di titik penting, dan dibuat supaya **tidak terasa sebagai transi
 | Daftar → detail | Judul kartu berpindah menjadi judul halaman (dan kembali saat back): subjek (`subject-<id>`) dan catatan (`note-<id>`) | `SharedTitle`, `PageHeader titleName` |
 | Tab di halaman | Garis bawah meluncur ke tab baru, panel crossfade di tempat | `UrlTabs` (`url-tabs-marker`, `SwapMotion`) |
 | Buka buku Istilah Teknis | Seperti buku Bahasa sampai merebah; lalu bukunya menjadi tablet: halaman memadat jadi badan tipis, sapuan cahaya mengubah sampul tercetak menjadi kaca gelap, bingkai menyala, layar bangun, dan hologram Peta Otak (2D dulu) naik di berkas cahaya. Rinciannya di "Pola tablet Istilah Teknis" | `study/tablet/tablet.ts`, `terms-tablet.tsx` |
+| Buka buku Rumus | Lembarnya lepas dan mendarat seperti dua buku lain; sampulnya pecah menjadi piksel dan tumbuh bertingkat menjadi meja crafting, lalu lembar-lembar rumus naik di berkas cahaya. Rinciannya di "Pola buku Rumus" | `study/formulas/table-scene.ts`, `formulas-book.tsx` |
+| Koleksi → meja (Rakit, Susun ulang) | Kamera menunduk ke permukaan meja (0,95 dtk) sementara lembarnya memudar dan papan serta simbol masuk; kembali memutarnya terbalik. Rumus yang baru disimpan terbang dari papan ke tempatnya di koleksi (0,9 dtk) | `table-scene.ts` (`setCrafting`, `arrive`) |
 | Ganti tampilan hologram | 2D ↔ 3D: yang satu turun ke layar, yang lain naik (0,9 dtk), kamera meluncur ke posisinya. Antartampilan 3D: tampilan baru tumbuh dari layar dengan intro singkatnya, kabut memudar ke skema tampilan itu (0,6 dtk) | `study/tablet/hologram.ts` |
 | Tablet → ruang bidang / halaman istilah | Hologram meluncur melewati kamera sementara kabut terbuka ke ruang atau halaman itu (0,65 dtk); kembali dari sana, tablet datang lagi sudah jadi tablet (tanpa animasi angkat) | `close(…, "dive")`, `RESUME_AT` |
 | Daftar ↔ Kartu | Tampilan lama memudar, yang baru muncul di tempat yang sama | `ViewSwap` dengan `key` per tampilan |
@@ -330,7 +332,7 @@ Ruang Studi › Perpustakaan (`/studi`): buku-buku sebagai lembar kertas di sung
 
 | Unsur | Aturan |
 |---|---|
-| Tingkat | **Rak buku**: Istilah Teknis dan Bahasa, sampul warna buku; keduanya terbuka di atas perpustakaan (tablet dan atlas, pola berikutnya). **Ruang** (`?bidang=<id>`, dari wilayah atau legenda di tablet): istilah bidang itu, termasuk istilah yang bidang itu hanya domain tambahannya, dan Filter memilih cabang. Masuk/keluar: adegan bergeser, sapuan warna bidang yang dilembutkan ke kabut, daftar ditukar di bawah sapuan, lembar baru meluncur masuk; tombol back browser memutar arah sebaliknya dan posisi scroll rak dipulihkan |
+| Tingkat | **Rak buku**: Istilah Teknis, Bahasa, dan Rumus, sampul warna buku; ketiganya terbuka di atas perpustakaan (tablet, atlas, dan meja crafting, pola berikutnya). **Ruang** (`?bidang=<id>`, dari wilayah atau legenda di tablet): istilah bidang itu, termasuk istilah yang bidang itu hanya domain tambahannya, dan Filter memilih cabang. Masuk/keluar: adegan bergeser, sapuan warna bidang yang dilembutkan ke kabut, daftar ditukar di bawah sapuan, lembar baru meluncur masuk; tombol back browser memutar arah sebaliknya dan posisi scroll rak dipulihkan |
 | Halaman istilah | `?istilah=<id>` (klik lembar; balik kartu pindah ke ikon kecil di pojok). Hero: Week + tanggal, istilah besar yang hurufnya naik dari dalam katanya, alias, chip bidang. Sampul 5:2, definisi (Markdown + KaTeX, dimuat dinamis), istilah terdekat (`match_vocab_terms`), kaitan subjek/topik/catatan, "Edit di Daftar". Blok muncul saat masuk layar; dengan reduced motion semuanya diam. Di dunia: lensa mati, kamera tenang, kabut jauh lebih tebal (`uDetail`) agar teks terbaca, dan sampul digambar sebagai lembar air (gelombang memunculkan gambar dengan buih, riak dari pointer, cipratan saat klik; `world/cover.ts`). Tanpa dunia: tirai kertas yang bergeser |
 | Istilah berikutnya | Di ujung halaman istilah (`next-threshold.tsx`): hanya input setelah sampai bawah yang dihitung (gulir 2 tinggi layar, seret 400 px, atau tombol Bawah/PageDown/Spasi/End), surut 1 detik setelah diam. Progres menaikkan kubah warna bidang istilah berikutnya dan membawa namanya ke atas; di 100 % (atau klik/Enter) kubah membanjiri layar dan halaman berganti di bawahnya. Urutannya mengikuti daftar asal (ruang, hasil cari, atau bidang istilah). Tombol back langsung kembali ke ruang |
 | Navbar | Hampir bening di atas dunia (tint 14%, blur 3 px, halo teks), seperti header MGM di atas perpustakaannya. Dengan "reduce transparency" (Windows: Transparency effects mati) navbar solid yang memudar ke bawah tanpa garis tegas. Bagian Ruang Studi di baris kedua navbar |
@@ -388,6 +390,41 @@ Ruang Studi › Perpustakaan › buku Istilah Teknis (`?buku=istilah`): tablet y
 | Penyetelan | Semua angka di `src/lib/study/tablet/config.ts`; warna badan dan kaca tablet konstanta gambar di `tablet.ts` (`DEVICE`) |
 
 Halaman Bahasa (`/studi/bahasa`, `src/components/study/`): daftar diksi sebagai kartu (kata besar, cara baca, arti, contoh, chip bahasa dan negara khas, Week), filter bahasa di baris kedua navbar, form tambah di atas, ubah lewat dialog, hapus dengan "Urungkan". "Kelola bahasa" berisi 22 bahasa bawaan (`src/lib/study/languages.ts`) atau bahasa sendiri, dengan pemilih negara yang bisa dicari.
+
+### Pola buku Rumus (`src/components/study/formulas/`)
+
+Ruang Studi › Perpustakaan › buku Rumus (`?buku=rumus`): bukunya berubah menjadi meja crafting, dan koleksi rumus melayang di atasnya. Memakai kepala, legenda, panel, kabut, jeda dunia, dan sisipan (`setInsets`) yang sama dengan atlas Bahasa. Spesifikasi: docs/SPEC_RUMUS.md.
+
+**Aturan gaya**: hanya mejanya, dan balok yang tergeletak di atasnya, yang bergaya piksel. Papan rumus, simbol, panel, dan tombol tetap hologram atau komponen biasa. Rumus selalu matematika yang tajam (KaTeX), tidak pernah dipikselkan. Tekstur, ikon, dan bunyi digambar atau dibuat sendiri; jangan memasukkan berkas Minecraft.
+
+| Unsur | Aturan |
+|---|---|
+| Buka | Waktu dari klik (`TABLE_CONFIG.open` di `src/lib/study/formulas/config.ts`): angkat dan mendarat 0–0,8 dtk; sampul pecah menjadi piksel dan tumbuh dalam 9 tingkat 0,65–1,8 dtk; berkas cahaya 1,7 dtk; lembar rumus 1,85–2,85 dtk; UI 2,3 dtk. Input apa pun langsung ke ujung. Dari tautan langsung: mulai sudah jadi meja (`RESUME_AT`) |
+| Meja | Satu kotak yang ukurannya bertambah bertingkat; shader-nya menukar piksel sampul ke piksel kayu. Tekstur digambar piksel demi piksel di canvas (`table-textures.ts`) dan tidak dihaluskan. Warnanya konstanta gambar, bukan token |
+| Koleksi | Lembar kaca berwarna bidang (`--sheet`, tanpa bidang = netral) dengan sudut siku seperti bingkai peta Bahasa, di dinding lengkung 4 × 2 (lebih sedikit di layar sempit). Terbaru dulu. Diputar dengan seret, roda, ← →, atau tombol ‹ ›; hanya halaman yang tampil yang dipasang |
+| Saring | Legenda kiri: "Perlu diulang" (bila ada), lalu bidang. Di ponsel menjadi satu baris pil yang digeser |
+| Panel | 400 px di kanan, lembar bawah di ponsel: rumus besar, penjelasan, arti simbol, baris Susun ulang, istilah sebidang, Ubah · Salin LaTeX · Hapus + "Urungkan" |
+| Elemen di atas 3D | Lembar koleksi dan petak meja tetap elemen DOM. Adegan menempelkannya tiap frame dengan `matrix3d` dari empat sudutnya (`lib/study/formulas/quad.ts`), jadi tulisan tajam dan klik, seret, keyboard, serta pembaca layar bekerja seperti biasa |
+| Layar lebar | Kolom kiri mengikuti lebar halaman (90 rem), jadi sisipan kiri dihitung dari letaknya, bukan angka tetap |
+| Tanpa adegan | Reduced motion, `?noworld`, tanpa WebGL2, renderer perangkat lunak: koleksi menjadi grid biasa yang bisa digulir, meja digambar datar dari atas. Isi dan fungsi sama |
+| Tutup | Meja mengecil kembali menjadi buku, lalu terbang ke lembarnya (1,45 dtk). Esc bertingkat: balok yang dibawa → meja → koleksi → rak |
+| Pemuatan | `formulas-load.ts`: buku dan adegan saat lembarnya disorot/difokus/ditekan atau rak menganggur; meja rakit dan Susun ulang 1,2 dtk setelah buku terbuka atau saat tombolnya disorot. KaTeX tidak ikut halaman rak. Penanda `rumus:*` di panel Performance; probe `window.__rumus` untuk QA |
+
+Pose di rak, terbang, bayangan, dan berkas cahaya ketiga buku ada di `src/components/study/book/stage.ts`. Buku keempat memakainya juga: tulis bentuk akhirnya saja, lalu daftarkan di `library-page.tsx`.
+
+### Pola meja rakit (`workbench.tsx`, `rebuild.tsx`)
+
+Dua hal terjadi di meja yang sama: **Rakit rumus** (`&rakit=`) dan **Susun ulang** (`&main=`). Tata letaknya sama: kepala di kiri, papan di atas meja di tengah, simbol atau skor di kanan (panel bawah di ponsel).
+
+| Unsur | Aturan |
+|---|---|
+| Permukaan meja | Tata letak menyediakan dua kotak kosong, untuk permukaan meja dan untuk papan (`useTable`, `Tabletop` di `tabletop.tsx`); kamera menunduk sampai mejanya pas di sana. Jangan menaruh meja dengan angka piksel |
+| Balok (`BlockFace`) | Satu komponen, dua rupa: kaca tipis di inventaris, balok piksel di dalam `.craft-cells`. Pinggir atasnya berwarna menurut jenisnya (`data-kind`: angka, huruf, yunani, operasi, relasi, struktur, besar, himpunan, panah, fungsi, susunan), dari token `--domain-*`, `--mark-*`, dan `--holo`. Tumpukan memakai lencana jumlah (`.craft-count`) |
+| Papan (`FormulaBoard`) | Selalu menghadap kamera, karena letak pangkat, indeks, dan kursor diukur dari huruf di layar. Zona taruh tampil dengan namanya ("pangkat", "batas bawah") selama balok dibawa. Di dalam pecahan atau akar, titik di samping sebuah balok berarti balok itu (`aimAt` di `zones.ts`) |
+| Tiga cara, satu hasil | Seret, klik (angkat lalu taruh), dan keyboard selalu tersedia untuk hal yang sama (`use-carry.ts`). Di layar sentuh balok yang diseret digambar di atas jari |
+| Penolakan | Balok yang ditolak tidak hilang diam-diam: baris status menyebut alasannya dalam satu kalimat, dengan warna `--danger` dan bunyi rendah |
+| Bunyi | Web Audio pendek (`sound.ts`): ambil, taruh, tolak, selesai. Satu sakelar untuk keduanya, diingat di browser |
+| Selesai satu ronde | Papan menyala sebentar dan percikan berkas cahaya membesar (1,6 dtk, `cheer`). Reduced motion: hanya warna papannya |
 
 ### Pola Pomodoro (`src/components/shell/pomodoro.tsx`)
 

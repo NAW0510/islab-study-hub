@@ -37,15 +37,15 @@ export function isImmersive(pathname: string) {
 }
 
 /** The Perpustakaan's books whose own pages hang off them. */
-export type BookKey = "istilah" | "bahasa";
+export type BookKey = "istilah" | "bahasa" | "rumus";
 export type SubNav = { back?: BookKey; map?: "2d" | "3d"; slotOnly?: true };
 
 /**
  * What the top bar's second row shows for a page, read from its path alone
  * (so it renders on the server and stays put between the pages it serves).
- * The Ruang Studi has no tabs: Istilah Teknis and Bahasa are books in the
- * Perpustakaan, and their pages (Daftar, Domain, the full Peta Otak, the
- * Bahasa list) open from buttons inside the book. On those pages the row
+ * The Ruang Studi has no tabs: Istilah Teknis, Bahasa and Rumus are books in
+ * the Perpustakaan, and their pages (Daftar, Domain, the full Peta Otak, the
+ * Bahasa and Rumus lists) open from buttons inside the book. On those pages the row
  * starts with the way back to the book, then the Peta Otak's 2D/3D switch
  * where it applies. Switches that hold a page's own state come through the
  * page's slot (nav-slot.tsx); `slotOnly` keeps the row open for a page whose
@@ -55,6 +55,7 @@ export type SubNav = { back?: BookKey; map?: "2d" | "3d"; slotOnly?: true };
 export function subNavFor(pathname: string): SubNav | null {
   if (/^\/subjects\/[^/]+$/.test(pathname)) return { slotOnly: true };
   if (isActivePath(pathname, "/studi/bahasa")) return { back: "bahasa" };
+  if (isActivePath(pathname, "/studi/rumus")) return { back: "rumus" };
   if (!isActivePath(pathname, "/studi/istilah")) return null;
   if (isActivePath(pathname, "/studi/istilah/peta")) {
     return { back: "istilah", map: isActivePath(pathname, "/studi/istilah/peta/3d") ? "3d" : "2d" };

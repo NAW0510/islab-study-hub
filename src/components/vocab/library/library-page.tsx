@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Search, X } from "lucide-react";
 import { weekNumberFor } from "@/lib/report-template";
-import type { StudyLanguage, StudyWord, SubjectRef, TopicRef, VocabDomain, VocabTerm } from "@/lib/types";
+import type { FormulaPlay, StudyFormula, StudyLanguage, StudyWord, SubjectRef, TopicRef, VocabDomain, VocabTerm } from "@/lib/types";
 import type { MapPoint } from "@/lib/vocab/map-model";
 import { useUrlFilters } from "@/lib/use-url-filters";
 import { excerpt, normalizeSearch } from "@/lib/utils";
@@ -13,6 +13,8 @@ import { domainIndex, domainPath, termDomainIds, type DomainIndex } from "@/lib/
 import { asDomainColor, type DomainColor } from "@/lib/vocab/seed-domains";
 import { loadAtlasUi, preloadAtlas } from "../../study/atlas/atlas-load";
 import type { LanguageAtlas as LanguageAtlasComponent } from "../../study/atlas/language-atlas";
+import { loadFormulasUi, preloadFormulas } from "../../study/formulas/formulas-load";
+import type { FormulasBook as FormulasBookComponent } from "../../study/formulas/formulas-book";
 import { loadTabletUi, preloadTablet } from "../../study/tablet/tablet-load";
 import type { TermsTablet as TermsTabletComponent } from "../../study/tablet/terms-tablet";
 import { EmptyState } from "../../ui";
@@ -45,18 +47,27 @@ type TermCard = LibraryCardData & {
   hay: string;
   page: TermPageData;
 };
-export type Book = "istilah" | "bahasa";
+export type Book = "istilah" | "bahasa" | "rumus";
 type View = { book: Book | null; field: string | null; term: string | null };
 
 /** The books on the shelf, and their covers' colours. */
-const BOOK_COLOR: Record<Book, DomainColor> = { istilah: "domain-4", bahasa: "domain-9" };
+const BOOK_COLOR: Record<Book, DomainColor> = { istilah: "domain-4", bahasa: "domain-9", rumus: "domain-8" };
+
+/** The books' UIs arrive with the books, not with the shelf (tablet-load.ts, atlas-load.ts, formulas-load.ts). */
+type BookUis = { istilah: typeof TermsTabletComponent; bahasa: typeof LanguageAtlasComponent; rumus: typeof FormulasBookComponent };
+const BOOK_LOAD: { [B in Book]: { mark: string; preload: () => void; ui: () => Promise<Pick<BookUis, B>> } } = {
+  istilah: { mark: "tablet", preload: preloadTablet, ui: () => loadTabletUi().then((m) => ({ istilah: m.TermsTablet })) },
+  bahasa: { mark: "atlas", preload: preloadAtlas, ui: () => loadAtlasUi().then((m) => ({ bahasa: m.LanguageAtlas })) },
+  rumus: { mark: "rumus", preload: preloadFormulas, ui: () => loadFormulasUi().then((m) => ({ rumus: m.FormulasBook })) },
+};
+const BOOKS = Object.keys(BOOK_LOAD) as Book[];
 
 /** What the URL asks for. A room or a term without ?buku= (an older link) is in Istilah Teknis. */
 function readView(params: { get(name: string): string | null }): View {
   const field = params.get("bidang");
   const term = params.get("istilah");
   const raw = params.get("buku");
-  const book: Book | null = raw === "bahasa" ? "bahasa" : raw === "istilah" || field || term ? "istilah" : null;
+  const book: Book | null = BOOKS.find((b) => b === raw) ?? (field || term ? "istilah" : null);
   return book === "istilah" ? { book, field, term } : { book, field: null, term: null };
 }
 
@@ -69,6 +80,8 @@ type BookClosing = { book: Book; to: () => DOMRect | null; style: "fly" | "dive"
 
 /** The Bahasa book's contents: its languages and words, for its cover and its atlas. */
 export type LanguageShelf = { languages: StudyLanguage[]; words: StudyWord[] };
+/** The Rumus book's; `missing` where its tables are not in the database yet. */
+export type FormulaShelf = { formulas: StudyFormula[]; plays: FormulaPlay[]; missing: boolean };
 
 /** Where a sheet rests on the shelf right now (a book flies back onto it). */
 const sheetRect = (id: string) => document.querySelector<HTMLElement>(`[data-term-id="${id}"] .library-sheet`)?.getBoundingClientRect() ?? null;
@@ -77,7 +90,7 @@ const sheetRect = (id: string) => document.querySelector<HTMLElement>(`[data-ter
  * Ruang Studi › Perpustakaan, all in one page so the WebGL world lives on
  * between its levels:
  *
- *   the books   one sheet per book: Istilah Teknis and Bahasa;
+ *   the books   one sheet per book: Istilah Teknis, Bahasa and Rumus;
  *   the tablet  ?buku=istilah: the Istilah Teknis book opened over the
  *               library, a tablet projecting the Peta Otak
  *               (study/tablet/terms-tablet.tsx);
@@ -87,7 +100,10 @@ const sheetRect = (id: string) => document.querySelector<HTMLElement>(`[data-ter
  *   a term      ?istilah=<id>: the term's own page (library-term.tsx), with
  *               the pull to the next term at its end (next-threshold.tsx);
  *   the atlas   ?buku=bahasa (+ ?negara=JP): the Bahasa book opened over the
- *               library (study/atlas/language-atlas.tsx).
+ *               library (study/atlas/language-atlas.tsx);
+ *   the table   ?buku=rumus (+ ?rumus=, ?rakit=, ?main=<id>): the Rumus
+ *               book opened over the library, a crafting table under a
+ *               hologram of formulas (study/formulas/formulas-book.tsx).
  *
  * A book's sheet lifts off the shelf and becomes the book; closing lands it
  * back. From the tablet into a room or a page, the hologram rushes past while
@@ -108,6 +124,7 @@ export function LibraryPage({
   programStart,
   initial,
   languages,
+  formulas,
   mapPoints,
 }: {
   terms: VocabTerm[];
@@ -118,6 +135,7 @@ export function LibraryPage({
   programStart: string;
   initial: Filters;
   languages: LanguageShelf;
+  formulas: FormulaShelf;
   /** The Peta Otak's points, for the Istilah Teknis tablet. */
   mapPoints: MapPoint[];
 }) {
@@ -132,22 +150,15 @@ export function LibraryPage({
   // Set by the click itself, so the book starts at once instead of waiting for the router to take the URL.
   const [opening, setOpening] = useState<Book | null>(null);
   const openBookWanted = atBook(wanted) ? wanted.book : null;
-  // The books' UIs arrive with the books, not with the shelf (atlas-load.ts, tablet-load.ts): warmed on the way, kept here once loaded.
-  const [Atlas, setAtlas] = useState<typeof LanguageAtlasComponent | null>(null);
-  const [Tablet, setTablet] = useState<typeof TermsTabletComponent | null>(null);
-  const warmAtlas = useCallback(() => {
-    preloadAtlas();
-    void loadAtlasUi()
-      .then((m) => setAtlas(() => m.LanguageAtlas))
+  // Warmed on the way, kept here once loaded.
+  const [{ istilah: Tablet, bahasa: Atlas, rumus: Formulas }, setUis] = useState<Partial<BookUis>>({});
+  const warmBook = useCallback((book: Book) => {
+    BOOK_LOAD[book].preload();
+    void BOOK_LOAD[book]
+      .ui()
+      .then((ui) => setUis((known) => (known[book] ? known : { ...known, ...ui })))
       .catch(() => undefined);
   }, []);
-  const warmTablet = useCallback(() => {
-    preloadTablet();
-    void loadTabletUi()
-      .then((m) => setTablet(() => m.TermsTablet))
-      .catch(() => undefined);
-  }, []);
-  const warmBook = useCallback((book: Book) => (book === "bahasa" ? warmAtlas() : warmTablet()), [warmAtlas, warmTablet]);
   useEffect(() => {
     if (openBookWanted) warmBook(openBookWanted);
   }, [openBookWanted, warmBook]);
@@ -166,6 +177,8 @@ export function LibraryPage({
   const byFlood = useRef(false);
   const worldRef = useLibraryWorld(pageRef, headRef, riverRef, startRef);
   const domainIdx = useMemo(() => domainIndex(domains), [domains]);
+  /** For a formula's panel: the terms of its field. */
+  const formulaTerms = useMemo(() => terms.map((t) => ({ id: t.id, term: t.term, domains: termDomainIds(t) })), [terms]);
 
   // "/" focuses the search, unless the user is already typing somewhere.
   useEffect(() => {
@@ -451,6 +464,7 @@ export function LibraryPage({
 
   // ------------------------------------------------------------ view
   const fieldCount = fields.filter((x) => x.id !== NONE).length;
+  const formulaFields = new Set(formulas.formulas.flatMap((x) => (x.domain_id ? [domainIdx.get(x.domain_id)?.parent_id ?? x.domain_id] : []))).size;
   const bookCards: { book: Book; card: LibraryCardData }[] = [
     {
       book: "istilah",
@@ -472,11 +486,21 @@ export function LibraryPage({
         definition: languages.languages.length ? languages.languages.map((l) => l.name).join(", ") : "Belum ada bahasa.",
       },
     },
+    {
+      book: "rumus",
+      card: {
+        id: "buku-rumus",
+        term: "Rumus",
+        meta: `${formulas.formulas.length} rumus${formulaFields ? ` · ${formulaFields} bidang` : ""}`,
+        color: BOOK_COLOR.rumus,
+        definition: formulas.formulas.length ? formulas.formulas.slice(0, 6).map((x) => x.name).join(", ") : "Belum ada rumus.",
+      },
+    },
   ];
   const openBook = (book: Book) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
-    performance.mark(`${book === "bahasa" ? "atlas" : "tablet"}:click`);
+    performance.mark(`${BOOK_LOAD[book].mark}:click`);
     // The sheet lifts off the shelf: the book starts on its rect, and the world stops drawing it.
     setLiftedFrom(event.currentTarget.getBoundingClientRect());
     setOpening(book);
@@ -494,7 +518,7 @@ export function LibraryPage({
   /** Out of a book, to the shelf (a fresh visit has no history to go back to). */
   const exitBook = useCallback(() => {
     const url = new URL(window.location.href);
-    for (const key of ["buku", "negara", "bidang", "istilah"]) url.searchParams.delete(key);
+    for (const key of ["buku", "negara", "bidang", "istilah", "rumus", "rakit", "main"]) url.searchParams.delete(key);
     pushed.current += 1;
     window.history.pushState(null, "", url);
   }, []);
@@ -508,20 +532,19 @@ export function LibraryPage({
   );
   const onCoveredAtlas = useMemo(() => coverFor("bahasa"), [coverFor]);
   const onCoveredTablet = useMemo(() => coverFor("istilah"), [coverFor]);
+  const onCoveredFormulas = useMemo(() => coverFor("rumus"), [coverFor]);
   const onLiftedAtlas = useCallback(() => setLifted("bahasa"), []);
   const onLiftedTablet = useCallback(() => setLifted("istilah"), []);
+  const onLiftedFormulas = useCallback(() => setLifted("rumus"), []);
 
-  // On the books shelf, warm both books (their UI, data and scenes) for a book opened without warning.
+  // On the books shelf, warm every book (their UI, data and scenes) for a book opened without warning.
   useEffect(() => {
     if (shown.book) return;
-    const warm = () => {
-      warmTablet();
-      warmAtlas();
-    };
+    const warm = () => BOOKS.forEach(warmBook);
     const idle = typeof window.requestIdleCallback === "function";
     const id = idle ? window.requestIdleCallback(warm, { timeout: 3000 }) : window.setTimeout(warm, 1500);
     return () => (idle ? window.cancelIdleCallback(id) : window.clearTimeout(id));
-  }, [shown.book, warmAtlas, warmTablet]);
+  }, [shown.book, warmBook]);
   const branchOptions: FilterOption[] = field
     ? [
         { key: null, label: "Semua cabang", count: field.count },
@@ -642,7 +665,7 @@ export function LibraryPage({
               ? filtering
                 ? `${listed.length} dari ${field.count} istilah cocok dengan filtermu.`
                 : `${field.count} istilah, dari yang terbaru sampai yang pertama.`
-              : `${cards.length} istilah teknis dan ${languages.words.length} diksi bahasa.`}
+              : `${cards.length} istilah teknis, ${languages.words.length} diksi bahasa, dan ${formulas.formulas.length} rumus.`}
           </p>
           {showingBooks ? (
             <Link href="/" className="btn btn-primary mt-6">
@@ -694,6 +717,22 @@ export function LibraryPage({
           coverMeta={bookCards[1].card.meta}
           onCovered={onCoveredAtlas}
           onLifted={onLiftedAtlas}
+        />
+      )}
+      {Formulas && showsBook("rumus") && (
+        <Formulas
+          formulas={formulas.formulas}
+          plays={formulas.plays}
+          missing={formulas.missing}
+          domains={domains}
+          terms={formulaTerms}
+          programStart={programStart}
+          onExit={exitBook}
+          from={opening === "rumus" ? liftedFrom : null}
+          closing={closing?.book === "rumus" ? closing : null}
+          coverMeta={bookCards[2].card.meta}
+          onCovered={onCoveredFormulas}
+          onLifted={onLiftedFormulas}
         />
       )}
 

@@ -83,6 +83,12 @@
   --domain-none: light-dark(#667085, #8590a6); /* netral: tanpa domain */
   /* Ruang Studi › Bahasa: the atlas's hologram light (deep on paper, bright in the dark). */
   --holo: light-dark(#0a7ca6, #62d5f4);
+  /*
+   * Ruang Studi › Rumus: a cell of the crafting table and the ink on wood and
+   * blocks (components/study/formulas/craft.css), the same in both schemes.
+   */
+  --craft-cell: #d9bb8c;
+  --craft-ink: #2c1c0e;
 
   /* Shape: the bigger the container, the bigger the radius */
   --r-control: 0.625rem;
@@ -2167,6 +2173,25 @@ html:has(dialog.mobile-menu[open]) {
 }
 .markdown .katex-display {
   @apply overflow-x-auto overflow-y-hidden py-1;
+}
+
+/* A saved formula on its card (Ruang Studi › Rumus): centred, and it scrolls sideways when it is wider than the card. */
+.formula-sheet {
+  display: grid;
+  min-height: 5.5rem;
+  padding: 1rem;
+  overflow: auto hidden;
+  font-size: 1.125rem;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border-radius: var(--r-control);
+}
+.formula-sheet > * {
+  margin: auto;
+}
+.formula-sheet-lg {
+  min-height: 7.5rem;
+  font-size: 1.5rem;
 }
 
 /*

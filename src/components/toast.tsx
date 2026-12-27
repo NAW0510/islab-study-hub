@@ -24,8 +24,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext value={show}>
       {children}
       {toast && (
-        <div role="status" className="fixed inset-x-0 bottom-5 z-50 flex justify-center px-4 print:hidden">
-          <div className="flex items-center gap-3 rounded-btn bg-primary py-2.5 pr-3 pl-4 text-sm text-primary-fg shadow-lg">
+        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4 print:hidden">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-btn bg-primary py-2.5 pr-3 pl-4 text-sm text-primary-fg shadow-lg">
             <Check className="size-4 shrink-0" />
             <span>{toast.message}</span>
             {toast.actionLabel && (

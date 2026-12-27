@@ -40,6 +40,8 @@ const TEXT_PAIRS: [string, string][] = [
   ["--danger-fg", "--danger"],
   ["--success", "--bg"],
   ["--success", "--surface"],
+  // The crafting table (Rumus)
+  ["--craft-ink", "--craft-cell"],
 ];
 
 function pick(map: TokenMap, name: string, scheme: Scheme) {

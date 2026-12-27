@@ -83,7 +83,7 @@ Catatan Next.js 16: middleware sekarang bernama **`proxy.ts`**, dan ada beberapa
 - Logout lewat `/auth/signout`.
 
 ### Ruang Studi (`/studi`)
-Menu 04 di navbar (menggantikan Kosakata sejak 27 Nov 2026; spesifikasi di docs/SPEC_RUANG_STUDI.md). Membuka langsung Perpustakaan, tanpa tab di navbar: Istilah Teknis dan Bahasa adalah buku, dan semua pilihannya (tambah, daftar, domain, peta penuh, kelola bahasa) adalah tombol di dalam buku yang terbuka. Halaman turunannya diawali tautan balik "← Istilah Teknis" / "← Bahasa". Rute lama `/vocab*` dialihkan ke rute baru, termasuk query-nya.
+Menu 04 di navbar (menggantikan Kosakata sejak 27 Nov 2026; spesifikasi di docs/SPEC_RUANG_STUDI.md). Membuka langsung Perpustakaan, tanpa tab di navbar: Istilah Teknis, Bahasa, dan Rumus adalah buku, dan semua pilihannya (tambah, daftar, domain, peta penuh, kelola bahasa) adalah tombol di dalam buku yang terbuka. Halaman turunannya diawali tautan balik "← Istilah Teknis" / "← Bahasa" / "← Rumus". Rute lama `/vocab*` dialihkan ke rute baru, termasuk query-nya.
 
 ### Istilah Teknis (`/studi/istilah`, dulu Kosakata, sejak Fase 2)
 - Glosarium pribadi: istilah + definisi (Markdown + LaTeX), alias, tanggal belajar (dengan nomor Week), kaitan ke subjek/topik.
@@ -97,7 +97,7 @@ Menu 04 di navbar (menggantikan Kosakata sejak 27 Nov 2026; spesifikasi di docs/
 - **Satu istilah, banyak domain**: domain utama tetap di `vocab_terms.domain_id`, domain tambahan di tabel `vocab_term_domains` (RLS owner-only, trigger pemilik/domain aktif/bukan domain utama, RPC `make_primary_vocab_domain`; gabung/hapus domain dan centroid saran ikut menghitungnya). Klasifikasi tetap memilih satu domain; domain lain yang skornya hampir sama (`MULTI_SUGGEST_MARGIN`) hanya disarankan sebagai "Juga cocok di", dan kamu yang memasangnya.
 
 ### Perpustakaan (`/studi`, prototipe Tahap A)
-- Rak buku: **Istilah Teknis** (`?buku=istilah`: bukunya menjadi tablet yang memproyeksikan Peta Otak 2D/3D; wilayah bidang membuka ruangnya, titik istilah membuka panelnya) dan **Bahasa** (`?buku=bahasa`: atlas hologram).
+- Rak buku: **Istilah Teknis** (`?buku=istilah`: bukunya menjadi tablet yang memproyeksikan Peta Otak 2D/3D; wilayah bidang membuka ruangnya, titik istilah membuka panelnya), **Bahasa** (`?buku=bahasa`: atlas hologram), dan **Rumus** (`?buku=rumus`: meja crafting dengan koleksi rumus di atasnya).
 - Halaman DOM lengkap (kepala lengket dengan cari + Filter bidang, sungai kartu bersampul pola Bauhaus per istilah, balik ke definisi, ujung daftar) yang selalu jadi sumber kebenaran.
 - Dunia WebGL di belakangnya bila perangkat mampu: lembar kartu yang bergelombang dan terlipat di bawah kepala, lensa (barel, pecahan warna di pojok, motion blur scroll, grain), kursor + kawanan kertas, perpustakaan prosedural siang/malam. Dimuat belakangan (import dinamis), dengan tata kelola kualitas dan cadangan ke DOM.
 - Di bawah tablet: ruang bidang (`?bidang=`) → halaman istilah (`?istilah=`) dengan hero, sampul air, definisi, istilah terdekat, kaitan, dan tarikan "Istilah berikutnya". Transisi geser + sapuan warna bidang; tombol back mengikuti.
@@ -108,6 +108,12 @@ Menu 04 di navbar (menggantikan Kosakata sejak 27 Nov 2026; spesifikasi di docs/
 - Bahasa: 22 bahasa bawaan dengan negaranya (`src/lib/study/languages.ts`) atau bahasa sendiri (mis. Bali → Indonesia); nama, kode ISO 639, warna (palet `--domain-*`), dan negara bisa diubah. Bahasa yang masih punya diksi tidak bisa dihapus.
 - Buku Bahasa di Perpustakaan: lembarnya terangkat menjadi buku yang terbuka, lalu peta dunia hologram tersusun di atasnya; negara yang punya diksi menyala dalam warna bahasanya. Klik negara: kamera terbang ke sana dan panel menampilkan diksinya, dengan tambah cepat. Tanpa WebGL2 atau dengan reduced motion: peta SVG datar. Pola: docs/DESIGN_SYSTEM.md › Pola atlas Bahasa.
 - Data peta: Natural Earth 1:50m (public domain), dibangun oleh `scripts/build-atlas.mjs` ke `src/lib/study/atlas/`.
+
+### Rumus (buku Rumus di Perpustakaan dan `/studi/rumus`)
+- Rumus dirakit seperti main game: 342 simbol dalam 11 tab (bisa dicari dalam bahasa Indonesia, Inggris, atau nama LaTeX) diseret, diklik, atau diketik ke meja crafting 3 × 3, dan **letaknya menentukan artinya** (kanan atas = pangkat, bawah ∑ = batas bawah). Ada mode Matriks sampai 5 × 5, buku resep, tempel LaTeX, urungkan, dan draf otomatis di browser.
+- Tiap rumus: nama, penjelasan dan arti simbol (ditulis sendiri, tidak ada arti otomatis), bidang dari domain Istilah Teknis (dipilih sendiri), tanggal belajar (Week). Hapus dengan "Urungkan", salin LaTeX.
+- **Susun ulang**: rumus yang tersimpan dibongkar menjadi balok ditambah pengecoh, lalu disusun lagi. Mudah (isi slot kerangkanya) atau Sulit (papan kosong). Waktu, salah, dan petunjuk dicatat; rumus yang belum pernah atau paling sering salah muncul lebih dulu, dan yang hasilnya buruk masuk saringan "Perlu diulang".
+- Rumus disimpan sebagai pohon balok; LaTeX diturunkan darinya di server. Mesinnya fungsi murni dengan uji di `src/lib/study/formulas/`. Spesifikasi: docs/SPEC_RUMUS.md. Pola: docs/DESIGN_SYSTEM.md › Pola buku Rumus, Pola meja rakit.
 
 ### Integrasi Istilah Teknis (Fase 4, spec §9)
 - **Dashboard**: kartu "Istilah" (total + baru minggu ini) dan strip marquee 20 istilah terbaru (CSS saja; berhenti saat hover/fokus/Jeda; diam dengan reduced motion).
@@ -148,6 +154,8 @@ Semua tabel: `id uuid`, `user_id` (default `auth.uid()`), `created_at`, `updated
 | `study_languages` | `name`, `code` (ISO 639), `countries text[]` (alpha-2), `color`, `deleted_at` | unik (`user_id`, nama) di antara yang aktif |
 | `pomodoro_sessions` | `started_at`, `ended_at`, `planned_minutes`, `focus_seconds`, `completed` (tanpa `updated_at`: hanya select/insert/delete) | — |
 | `study_words` | `word`, `reading`, `meaning`, `example`, `notes`, `region` (alpha-2), `learned_on`, `deleted_at` | → `study_languages` (milik pengguna yang sama, dijaga trigger); unik (bahasa, kata) di antara yang aktif |
+| `study_formulas` | `name`, `tree jsonb` (pohon balok), `latex`, `meaning`, `symbols jsonb`, `learned_on`, `deleted_at` | → `vocab_domains` (set null; milik pengguna yang sama, dijaga trigger) |
+| `study_formula_plays` | `mode` (mudah/sulit), `solved`, `seconds`, `mistakes`, `hints`, `played_at` (tanpa `updated_at`: hanya select/insert/delete) | → `study_formulas` (cascade) |
 
 Storage: bucket privat `documents`, policy berdasarkan folder `<user_id>/`.
 
@@ -193,6 +201,7 @@ Ukuran: sekitar 6.400 baris TypeScript/TSX/SQL/CSS.
 - ✅ Hologram 3D tablet = Peta Otak 3D layar penuh sudah di `main` (PR #19): Luar angkasa · Otak · Kubus dengan detail yang sama, bisa diputar seperti layar penuh. Tanpa perubahan database.
 - ✅ Kedekatan istilah di tablet sudah di `main` (PR #21): istilah yang ditekan memperlihatkan istilah terdekatnya (daftar dengan skor, garis, nama, dan bingkai kamera) di 2D dan 3D, seperti Peta Otak layar penuh. Tanpa perubahan database.
 - ✅ Ruang Studi sudah di `main` (PR #15): Kosakata menjadi Istilah Teknis di dalam Ruang Studi, Perpustakaan dengan rak buku, halaman Bahasa, dan atlas hologram di buku Bahasa. Migrasi `20261127120000_study_languages.sql` sudah diterapkan di remote (28 Nov 2026); riwayat migrasi lokal dan remote sinkron.
+- ✅ Buku Rumus sudah di `main` (PR #25, 27 Des 2026): meja crafting, koleksi, Susun ulang, dan halaman Daftar. Migrasi `20261227120000_study_formulas.sql` sudah diterapkan di remote (27 Des 2026); riwayat migrasi lokal dan remote sinkron.
 - 🔜 Fase 5 (eksplorasi, opsional): tampilan 3D sudah ada; butir lain di spec §10 dipilih nanti. Kalibrasi ambang klasifikasi menunggu ±30 istilah nyata.
 - ⚠️ Belum terlihat tanda deploy ke Vercel.
 - ⚠️ Tidak ada fitur lupa/ganti password di app. Reset hanya lewat SQL di Supabase.

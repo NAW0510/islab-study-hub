@@ -1,0 +1,1065 @@
+/*
+ * Crafting, inside the Rumus book (components/study/formulas/workbench.tsx):
+ * the board, the symbols and the buttons are the book's hologram; only what
+ * lies on the 3D table is wood and blocks. A symbol is a pane of glass until
+ * it is put on the table, where it sets into a pixel block. The speckles are
+ * our own 8 × 8 drawing; formulas are never pixelated.
+ */
+.craft {
+  --speck: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAQAAABuBnYAAAAALUlEQVR42mNgwAACDAz/bUAQwmYAcREkRIUAQi0yA05CxSGmIDQitELF4OYAAFtLC+Thp/UmAAAAAElFTkSuQmCC");
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: "side centre inventory" minmax(0, 1fr) / 15rem minmax(0, 1fr) 25rem;
+  gap: 1rem 1.25rem;
+  padding: calc(var(--nav-h, 6.25rem) + 1rem) 1rem 1rem max(1rem, calc((100vw - 90rem) / 2 + 1.5rem));
+  overflow: hidden auto;
+  color: var(--text);
+  -webkit-user-select: none;
+  user-select: none;
+  transition: opacity 0.28s var(--ease-std);
+}
+@starting-style {
+  .craft {
+    opacity: 0;
+  }
+}
+.craft[data-leaving],
+.atlas:not([data-ready]) .craft {
+  opacity: 0;
+  pointer-events: none;
+}
+:is(.craft, .craft-play)[data-carrying] {
+  cursor: grabbing;
+}
+.craft:focus {
+  outline: none;
+}
+.craft :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.craft-narrow {
+  display: none;
+}
+
+/* ── The left column: what is being made, and what to do with it ──────── */
+.craft-side {
+  display: flex;
+  grid-area: side;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0 0.5rem;
+  min-width: 0;
+}
+.craft-title {
+  max-width: 100%;
+  text-shadow:
+    0 0 14px var(--bg),
+    0 0 4px var(--bg);
+}
+.craft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 1.25rem;
+}
+.craft-restored {
+  margin-top: 1rem;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+.craft-restored button {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ── Small buttons ────────────────────────────────────────────────────── */
+.craft-tool {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.125rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  transition:
+    border-color var(--dur-fast) var(--ease-std),
+    background-color var(--dur-fast) var(--ease-std);
+}
+.craft-tool:hover:not(:disabled) {
+  border-color: var(--holo);
+  background: color-mix(in srgb, var(--holo) 12%, var(--surface));
+}
+.craft-tool:disabled {
+  color: var(--muted);
+  border-color: var(--border);
+  opacity: 0.7;
+}
+.craft-tool-icon {
+  min-width: 2.125rem;
+  padding: 0 0.375rem;
+}
+.craft-tool-tex .katex {
+  font-size: 0.95em;
+}
+.craft-text-field,
+.craft-select {
+  min-height: 2.125rem;
+  padding: 0 0.625rem;
+  font-size: 0.8125rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+.craft-text-field {
+  width: 11rem;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* ── The middle: tools, the board, a line of help, the table ──────────── */
+.craft-centre {
+  display: grid;
+  grid-area: centre;
+  grid-template-rows: auto minmax(7rem, 1fr) auto minmax(12rem, 2fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+.craft-strip {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.375rem;
+}
+.craft-strip-gap {
+  width: 0.5rem;
+}
+/* Not enough room for every name: the shape says it, and the tooltip. */
+@container (max-width: 46rem) {
+  .craft-strip [data-roomy] {
+    display: none;
+  }
+}
+/* The board: a pane of light with corner brackets, like the map of the Bahasa book. It always faces the viewer. */
+.craft-board {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.craft-board::before {
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  content: "";
+  --l: 2.75rem;
+  --t: 2px;
+  background:
+    linear-gradient(var(--holo), var(--holo)) 0 0 / var(--l) var(--t),
+    linear-gradient(var(--holo), var(--holo)) 0 0 / var(--t) var(--l),
+    linear-gradient(var(--holo), var(--holo)) 100% 0 / var(--l) var(--t),
+    linear-gradient(var(--holo), var(--holo)) 100% 0 / var(--t) var(--l),
+    linear-gradient(var(--holo), var(--holo)) 0 100% / var(--l) var(--t),
+    linear-gradient(var(--holo), var(--holo)) 0 100% / var(--t) var(--l),
+    linear-gradient(var(--holo), var(--holo)) 100% 100% / var(--l) var(--t),
+    linear-gradient(var(--holo), var(--holo)) 100% 100% / var(--t) var(--l);
+  background-repeat: no-repeat;
+}
+.craft-paper {
+  --line: color-mix(in srgb, var(--holo) 17%, transparent);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  overflow: auto hidden;
+  background:
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) center / 3.25rem 3.25rem,
+    linear-gradient(var(--line) 1px, transparent 1px) center / 3.25rem 3.25rem,
+    color-mix(in srgb, var(--holo) 5%, transparent);
+  cursor: text;
+  touch-action: none;
+}
+.craft-paper:focus-visible {
+  outline-width: 2px;
+  outline-offset: 5px;
+}
+.craft-paper[data-over] {
+  background-color: color-mix(in srgb, var(--holo) 15%, transparent);
+}
+.craft-paper-hint {
+  padding: 0 1.5rem;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+  text-align: center;
+  text-wrap: balance;
+}
+.craft-formula {
+  width: max-content;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: grab;
+}
+[data-carrying] .craft-formula {
+  cursor: grabbing;
+}
+.craft-formula .fx-empty {
+  color: var(--holo);
+}
+.craft-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.craft-marks > * {
+  position: absolute;
+}
+.craft-caret {
+  background: var(--holo);
+  animation: craft-blink 1.1s steps(1) infinite;
+}
+.craft-caret-inline {
+  display: inline-block;
+  width: 2px;
+  height: 1.4em;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
+@keyframes craft-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.craft-mark-selected {
+  background: color-mix(in srgb, var(--holo) 14%, transparent);
+  box-shadow: 0 0 0 2px var(--holo);
+}
+.craft-mark-slot {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--holo) 45%, transparent);
+}
+.craft-mark-slot[data-focused] {
+  background: color-mix(in srgb, var(--holo) 18%, transparent);
+  box-shadow: 0 0 0 2px var(--holo);
+}
+.craft-mark-carried {
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+.craft-mark-drop {
+  background: color-mix(in srgb, var(--mark-red) 26%, transparent);
+  box-shadow: 0 0 0 2px var(--mark-red);
+}
+.craft-mark-drop[data-shape="bar"] {
+  background: var(--mark-red);
+  box-shadow: none;
+}
+.craft-selected {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.375rem;
+  pointer-events: none;
+}
+.craft-selected > * {
+  pointer-events: auto;
+}
+.craft-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 2.125rem;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: center;
+}
+.craft-status > span {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+.craft-status[data-tone="refuse"] {
+  color: var(--danger);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .craft-status[data-tone="refuse"] {
+    animation: craft-shake 0.28s steps(6);
+  }
+}
+@keyframes craft-shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+/* ── The table ────────────────────────────────────────────────────────── */
+.craft-stand {
+  display: grid;
+  grid-template: "ways top result" minmax(0, 1fr) / minmax(8.25rem, 1fr) minmax(0, auto) minmax(8.25rem, 1fr);
+  gap: 1rem;
+  min-height: 0;
+  padding-bottom: 5.5rem; /* the table's front, under its top */
+}
+.craft-ways {
+  display: flex;
+  grid-area: ways;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.5rem;
+}
+/* The place of the table's top. The scene fits the wood into it; flat, it is the wood. */
+.craft-tabletop {
+  grid-area: top;
+  max-width: 100%;
+  height: 100%;
+  aspect-ratio: 1.32;
+}
+.craft-tabletop[data-flat] {
+  aspect-ratio: 1;
+}
+.craft-tabletop > canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.55);
+}
+.craft-stand:has([data-flat]) {
+  padding-bottom: 1rem;
+}
+.craft-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 2.125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+.craft-stepper button {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 100%;
+}
+.craft-stepper button:disabled {
+  opacity: 0.4;
+}
+
+/*
+ * The cells, laid onto the wood with a matrix3d (from the screen's corner:
+ * fixed, like the book itself). 100 px of layout is one cell of 10 texels,
+ * its wooden rim included, so the hole is the middle 80.
+ */
+.craft-cells {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: grid;
+  width: max-content;
+  transform-origin: 0 0;
+  visibility: hidden;
+}
+.craft-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 10px;
+  touch-action: none;
+}
+.craft-cells .craft-cell:focus-visible {
+  outline: none;
+}
+.craft-cell:focus-visible::before {
+  position: absolute;
+  inset: -9px;
+  z-index: 1;
+  border: 5px solid var(--mark-blue);
+  content: "";
+  pointer-events: none;
+}
+.craft-role {
+  padding: 0 0.25rem;
+  color: var(--craft-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  opacity: 0.86;
+  pointer-events: none;
+}
+.craft-cell[data-idle] {
+  background: rgb(0 0 0 / 0.14);
+}
+.craft-cell[data-open] {
+  background: color-mix(in srgb, var(--mark-yellow) 40%, transparent);
+}
+.craft-cell[data-refused] {
+  background: rgb(0 0 0 / 0.32);
+}
+.craft-cell[data-over] {
+  background: color-mix(in srgb, var(--mark-yellow) 85%, transparent);
+}
+.craft-cell[data-over][data-refused] {
+  background: color-mix(in srgb, var(--mark-red) 72%, transparent);
+}
+.craft-cell[data-unused]::after {
+  position: absolute;
+  inset: -4px;
+  border: 5px dashed var(--mark-red);
+  content: "";
+  pointer-events: none;
+}
+
+.craft-result-side {
+  display: flex;
+  grid-area: result;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.craft-result {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: min(8rem, 100%);
+  height: 6.75rem;
+  touch-action: none;
+}
+.craft-result:disabled {
+  border: 1.5px dashed color-mix(in srgb, var(--holo) 50%, transparent);
+  border-radius: 0.625rem;
+}
+.craft-small {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* ── Blocks ───────────────────────────────────────────────────────────── */
+/* Off the table: a pane of glass in the colour of its kind. */
+.craft-block {
+  --kind: var(--domain-none);
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  padding: 13% 9%;
+  overflow: hidden;
+  color: var(--text);
+  border: 1.5px solid color-mix(in srgb, var(--kind) 52%, transparent);
+  border-radius: 0.5rem;
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--kind) 12%, transparent) 0 1px, transparent 1px 4px),
+    color-mix(in srgb, var(--kind) 10%, color-mix(in srgb, var(--surface) 82%, transparent));
+}
+.craft-block[data-kind="angka"] {
+  --kind: var(--mark-yellow);
+}
+.craft-block[data-kind="huruf"] {
+  --kind: var(--domain-3);
+}
+.craft-block[data-kind="yunani"] {
+  --kind: var(--mark-blue);
+}
+.craft-block[data-kind="operasi"] {
+  --kind: var(--mark-red);
+}
+.craft-block[data-kind="relasi"] {
+  --kind: var(--domain-2);
+}
+.craft-block[data-kind="struktur"] {
+  --kind: var(--holo);
+}
+.craft-block[data-kind="besar"] {
+  --kind: var(--domain-7);
+}
+.craft-block[data-kind="himpunan"] {
+  --kind: var(--domain-6);
+}
+.craft-block[data-kind="panah"] {
+  --kind: var(--domain-5);
+}
+.craft-block[data-kind="fungsi"] {
+  --kind: var(--domain-9);
+}
+.craft-block[data-kind="susunan"] {
+  --kind: var(--domain-10);
+}
+/* On the table: a painted pixel block, its top edge dripping in square steps. */
+.craft-cells .craft-block {
+  position: absolute;
+  inset: -5px -5px -2px;
+  width: auto;
+  height: auto;
+  padding: 24px 6px 15px;
+  color: var(--craft-ink);
+  font-size: 2.05rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--speck) 0 0 / 40px 40px, color-mix(in srgb, var(--kind) 14%, var(--paper));
+  box-shadow:
+    inset 4px 0 0 rgb(255 255 255 / 0.55),
+    inset -4px 0 0 rgb(0 0 0 / 0.16),
+    inset 0 -9px 0 rgb(0 0 0 / 0.26);
+  image-rendering: pixelated;
+}
+.craft-cells .craft-block::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 22px;
+  background: var(--speck) 0 0 / 40px 40px, var(--kind);
+  clip-path: polygon(0 0, 100% 0, 100% 70%, 87.5% 70%, 87.5% 100%, 75% 100%, 75% 62%, 50% 62%, 50% 88%, 37.5% 88%, 37.5% 62%, 25% 62%, 25% 100%, 12.5% 100%, 12.5% 70%, 0 70%);
+  content: "";
+}
+@media (prefers-reduced-motion: no-preference) {
+  .craft-cells .craft-block {
+    animation: craft-set 0.3s steps(5);
+  }
+}
+/* Light that sets: it drops the last bit and turns solid. */
+@keyframes craft-set {
+  from {
+    opacity: 0.25;
+    translate: 0 -26px;
+    filter: saturate(2.2) brightness(1.25);
+  }
+}
+.craft-block .craft-fit {
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+}
+.craft-block.craft-block-result {
+  --kind: var(--holo);
+  padding: 0.5rem 0.625rem;
+  font-size: 1.3rem;
+}
+:is(.craft-slot, .craft-cell, .craft-result)[data-source]:not(:disabled):has(.craft-block) {
+  cursor: grab;
+}
+[data-carrying] :is(.craft-slot, .craft-cell, .craft-result) {
+  cursor: inherit;
+}
+[data-away] > .craft-block {
+  opacity: 0.35;
+}
+.craft-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.craft-block-ghost {
+  position: absolute;
+  top: -1.75rem;
+  left: -1.75rem;
+  width: 3.5rem;
+  height: 3.5rem;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--kind) 45%, transparent);
+  transition: transform var(--dur-fast) var(--ease-std);
+}
+/* Over the board it shrinks and steps aside, so the place it is aimed at stays in sight. */
+.craft-ghost[data-small] .craft-block-ghost {
+  transform: translate(2.125rem, 2.25rem) scale(0.57);
+}
+.craft-ghost-label {
+  position: absolute;
+  top: 1.625rem;
+  left: 3.375rem;
+  padding: 0.125rem 0.5rem;
+  color: var(--bg);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 0.375rem;
+  background: var(--text);
+}
+
+/* ── The symbols ──────────────────────────────────────────────────────── */
+.craft-inventory {
+  position: relative;
+  display: flex;
+  grid-area: inventory;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 1rem 1rem 0;
+  border: 1px solid color-mix(in srgb, var(--holo) 42%, transparent);
+  border-radius: var(--r-panel);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(16px);
+}
+.craft-inventory[data-over] {
+  background: color-mix(in srgb, var(--mark-red) 18%, var(--surface));
+}
+.craft-search {
+  position: relative;
+}
+.craft-search input {
+  width: 100%;
+  height: 2.5rem;
+  padding: 0 2.5rem;
+  font-size: 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--holo) 45%, transparent);
+  border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--holo) 7%, var(--surface));
+  -webkit-user-select: text;
+  user-select: text;
+}
+.craft-search input::placeholder {
+  color: var(--muted);
+}
+.craft-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.craft-search-icon {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+.craft-search-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.craft-recent {
+  display: grid;
+  gap: 0.375rem;
+}
+.craft-hotbar {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.3125rem;
+}
+.craft-hotbar > span {
+  border: 1.5px dashed color-mix(in srgb, var(--holo) 30%, transparent);
+  border-radius: 0.5rem;
+}
+.craft-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+}
+.craft-tabs button {
+  flex-shrink: 0;
+  min-height: 1.875rem;
+  padding: 0 0.5625rem;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 999px;
+}
+.craft-tabs button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--holo) 12%, transparent);
+}
+.craft-tabs button[aria-selected="true"] {
+  color: var(--bg);
+  background: var(--holo);
+}
+.craft-shelf {
+  flex: 1;
+  min-height: 0;
+  margin-inline: -0.25rem;
+  padding: 0.25rem 0.25rem 4.5rem; /* the last row scrolls clear of the Pomodoro button */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.craft-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.125rem, 1fr));
+  gap: 0.4375rem;
+}
+.craft-slot {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.craft-slots .craft-slot {
+  touch-action: pan-y;
+}
+.craft-slot > .craft-block {
+  transition:
+    transform var(--dur-fast) var(--ease-std),
+    border-color var(--dur-fast) var(--ease-std);
+}
+.craft-slot:hover > .craft-block {
+  border-color: var(--kind);
+  transform: translateY(-2px);
+}
+.craft-none {
+  padding: 1.5rem 0.5rem;
+}
+.craft-bin {
+  position: absolute;
+  bottom: 1.5rem;
+  left: 50%;
+  padding: 0.375rem 0.75rem;
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: var(--text);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ── "Susun ulang" (rebuild.tsx): the blocks lie on the table ─────────── */
+.craft-game {
+  grid-template-columns: 15rem minmax(0, 1fr) 21rem;
+}
+.craft-play {
+  display: contents;
+}
+.craft-game .craft-strip[hidden] {
+  display: none;
+}
+.craft-game .craft-board {
+  grid-row: 2;
+}
+.craft-game .craft-status {
+  grid-row: 3;
+}
+.craft-game .craft-stand {
+  grid-row: 4;
+  grid-template: "top" minmax(0, 1fr) / minmax(0, 1fr);
+  justify-items: center;
+}
+.craft-game .craft-formula {
+  cursor: default;
+}
+.craft-game .craft-cells .craft-block {
+  animation-delay: calc(var(--i, 0) * 24ms);
+  animation-fill-mode: backwards;
+}
+.craft-round[data-state="playing"] ~ .craft-ghost {
+  cursor: grabbing;
+}
+/* How many lie on the pile, in the corner; the symbol moves over for it. */
+.craft-cells .craft-cell:has(> .craft-count) > .craft-block {
+  padding: 22px 26px 17px 4px;
+}
+.craft-count {
+  position: absolute;
+  right: -5px;
+  bottom: -2px;
+  z-index: 1;
+  min-width: 1.35em;
+  padding: 0 0.2em;
+  color: var(--paper);
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  background: var(--craft-ink);
+  pointer-events: none;
+}
+/* Out of place: marked until the next move. */
+.craft-mark-wrong {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  box-shadow: 0 0 0 2px var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .craft-mark-wrong {
+    animation: craft-shake 0.28s steps(6);
+  }
+}
+.craft-paper[data-done] {
+  background-color: color-mix(in srgb, var(--holo) 12%, transparent);
+  cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .craft-paper[data-done] {
+    animation: craft-done 0.9s var(--ease-std);
+  }
+}
+@keyframes craft-done {
+  from {
+    background-color: color-mix(in srgb, var(--holo) 55%, transparent);
+  }
+}
+/* A hint in Sulit: the whole formula, over what is built so far. */
+.craft-peek {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: 1.25rem 1.75rem;
+  color: var(--holo);
+  font-size: 2.25rem;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  pointer-events: none;
+}
+.craft-round {
+  display: flex;
+  grid-area: inventory;
+  align-self: start;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  max-height: 100%;
+  padding: 1.25rem;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--holo) 42%, transparent);
+  border-radius: var(--r-panel);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(16px);
+}
+.craft-score {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.craft-score dt {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.craft-score dd {
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.craft-round-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.craft-past {
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.craft-past li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.1875rem 0;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+.craft-learned:empty {
+  display: none;
+}
+.craft-learned > dl {
+  margin-top: 0;
+}
+
+/* ── The recipe book (a normal dialog) ────────────────────────────────── */
+.craft-recipe {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.875rem;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  transition: border-color var(--dur-fast) var(--ease-std);
+}
+.craft-recipe:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.craft-recipe-line {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-bottom: 0.5rem;
+}
+.craft-recipe-grid {
+  display: grid;
+  grid-template: repeat(3, 1.875rem) / repeat(3, 1.875rem);
+  gap: 2px;
+  color: var(--craft-ink);
+}
+.craft-recipe-grid > span {
+  display: grid;
+  padding: 2px;
+  background: var(--craft-cell);
+  font-size: 0.75rem;
+}
+.craft-recipe-arrow {
+  color: var(--muted);
+}
+.craft-recipe-result {
+  display: grid;
+  flex: 1;
+  height: 5rem;
+}
+
+/* ── Phones: the board, the table, the symbols, from top to bottom ────── */
+@media (max-width: 60rem) {
+  .craft {
+    grid-template: "side" auto "centre" minmax(21rem, 1fr) "inventory" clamp(13rem, 32dvh, 19rem) / minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: calc(var(--nav-h, 3.5rem) + 0.5rem) 0.75rem 0.75rem;
+  }
+  .craft-side {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .craft-side .btn-ghost {
+    margin-left: -0.5rem;
+  }
+  .craft-title,
+  .craft-wide {
+    display: none;
+  }
+  .craft-narrow {
+    display: inline;
+  }
+  .craft-actions {
+    margin-top: 0;
+  }
+  .craft-restored {
+    order: 1;
+    width: 100%;
+    margin-top: 0;
+    font-size: 0.75rem;
+  }
+  .craft-centre {
+    grid-template-rows: auto minmax(5.5rem, 1fr) auto minmax(11rem, 1.7fr);
+    gap: 0.5rem;
+  }
+  .craft-strip {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    overflow-x: auto;
+  }
+  .craft-status {
+    min-height: 0;
+    font-size: 0.75rem;
+  }
+  .craft-stand {
+    grid-template: "top ways" auto "top result" minmax(0, 1fr) / minmax(0, 1fr) 8.25rem;
+    gap: 0.5rem 0.75rem;
+    padding-bottom: 0.5rem;
+  }
+  /* A matrix has more to set: its tools take a row of their own. */
+  .craft-stand:has(.craft-stepper) {
+    grid-template: "ways ways" auto "top result" minmax(0, 1fr) / minmax(0, 1fr) 8.25rem;
+  }
+  .craft-stand:has([data-flat]) {
+    padding-bottom: 0.25rem;
+  }
+  .craft-ways {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .craft-tabletop {
+    justify-self: center;
+    align-self: center;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 100%;
+  }
+  .craft-result {
+    height: 3.75rem;
+  }
+  .craft-inventory {
+    padding: 0.625rem 0.75rem 0;
+    gap: 0.5rem;
+  }
+  /* "Susun ulang": its name stays in sight, and the round is a low panel under the table. */
+  .craft-game {
+    grid-template: "side" auto "centre" minmax(22rem, 1fr) "inventory" auto / minmax(0, 1fr);
+  }
+  .craft-game .craft-title {
+    display: block;
+    order: 1;
+    width: 100%;
+  }
+  .craft-game .craft-title > :is(.eyebrow, .craft-game-meaning) {
+    display: none;
+  }
+  .craft-game .craft-title > h2 {
+    font-size: 1.375rem;
+  }
+  .craft-game .craft-tabletop {
+    width: auto;
+    height: 100%;
+  }
+  .craft-round {
+    gap: 0.625rem;
+    max-height: 40dvh;
+    padding: 0.75rem 4.5rem 0.75rem 0.875rem; /* clear of the Pomodoro button */
+  }
+  .craft-score dd {
+    font-size: 1.25rem;
+  }
+  .craft-past {
+    display: none;
+  }
+  .craft-recent > .craft-small {
+    display: none;
+  }
+  .craft-tabs {
+    flex-wrap: nowrap;
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+/* A finger needs more room than a mouse, and hides what is under it: the carried block steps up instead of down. */
+@media (pointer: coarse) {
+  .craft-ghost[data-small] .craft-block-ghost {
+    transform: translate(2.125rem, -1.75rem) scale(0.57);
+  }
+  .craft-ghost-label {
+    top: -2.375rem;
+  }
+  .craft-tool,
+  .craft-tabs button {
+    min-height: 2.375rem;
+  }
+  .craft-tool-icon {
+    min-width: 2.375rem;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is(.craft-inventory, .craft-round) {
+    background: var(--surface);
+  }
+}

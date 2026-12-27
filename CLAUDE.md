@@ -4,6 +4,7 @@
 - Spesifikasi fitur Kosakata, Peta Otak, dan redesign UI: docs/SPEC_KOSAKATA_PETA_OTAK.md
 - Spesifikasi Ruang Studi (Istilah Teknis, Bahasa, atlas): docs/SPEC_RUANG_STUDI.md
 - Spesifikasi timer Pomodoro: docs/SPEC_POMODORO.md
+- Spesifikasi buku Rumus: docs/SPEC_RUMUS.md
 - Kerjakan per fase sesuai §10 di spec dan ikuti aturan §0. Jangan jalankan migrasi atau deploy ke Supabase remote tanpa konfirmasiku.
 
 ## Status
@@ -24,6 +25,7 @@
 - Data peta atlas dari Natural Earth (public domain); kredit tampil di atlas dan README. Bangun ulang: `node scripts/build-atlas.mjs <ne_50m_admin_0_countries.geojson>`.
 - Timer Pomodoro (tombol mengambang di semua halaman, sesi fokus di Dashboard) sudah di `main` (PR #23). Migrasi `20261208120000_pomodoro_sessions.sql` sudah diterapkan di remote (8 Des 2026, tanpa fungsi); ketujuh migrasi sinkron. Spesifikasi: docs/SPEC_POMODORO.md. Pola: docs/DESIGN_SYSTEM.md › Pola Pomodoro.
 - Saran domain untuk istilah yang terlalu luas ("Biologi" → domain utama) sudah di `main` (PR #24): deteksi teks di `src/lib/vocab/broad-term.ts`, tanpa migrasi dan tanpa redeploy fungsi (`BROAD_MIN_MENTIONS` hanya dipakai app). Pola: docs/DESIGN_SYSTEM.md › Saran domain.
+- Buku Rumus sudah di `main` (PR #25): buku ketiga Ruang Studi yang berubah menjadi meja crafting (`/studi?buku=rumus`; `&rakit=baru|<id>` merakit, `&main=mulai|<id>` Susun ulang) dan daftarnya di `/studi/rumus`. Kode: `src/components/study/formulas/`, mesin murni dan semua angka di `src/lib/study/formulas/`; pose dan berkas cahaya ketiga buku di `src/components/study/book/stage.ts`. Migrasi `20261227120000_study_formulas.sql` sudah diterapkan di remote (27 Des 2026, tanpa fungsi); kedelapan migrasi sinkron. Hanya mejanya yang bergaya piksel, dan tanpa berkas Minecraft. Data uji: `node scripts/seed-local-formulas.mjs --reset --ronde`. Spesifikasi: docs/SPEC_RUMUS.md. Pola: docs/DESIGN_SYSTEM.md › Pola buku Rumus, Pola meja rakit.
 - Berikutnya: Fase 5 (eksplorasi, opsional, §10). Tampilan 3D sudah ada; butir lain dipilih nanti. Kalibrasi ambang klasifikasi tetap menunggu ±30 istilah nyata.
 - Bentuk otak dari model "Brain" karya dgallichan (CC BY 4.0); kredit wajib tetap tampil di app dan README.
 - Data uji peta lokal: `node scripts/seed-local-vocab.mjs --reset` (akun dev lokal saja).
