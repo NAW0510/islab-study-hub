@@ -6,7 +6,7 @@ import { isOperator, isSymbol } from "../study/formulas/catalog";
 import { FORMULA_CONFIG as C } from "../study/formulas/config";
 import { symbolsOf, toLatex } from "../study/formulas/latex";
 import { checkTree } from "../study/formulas/tree";
-import type { ActionResult, FormulaSymbol, StudyFormula } from "../types";
+import type { ActionResult, FormulaPlay, FormulaSymbol, StudyFormula } from "../types";
 import { todayISO } from "../utils";
 import { dbError } from "./form";
 
@@ -101,4 +101,30 @@ export async function restoreFormula(id: string): Promise<ActionResult> {
   const { error } = await supabase.from("study_formulas").update({ deleted_at: null }).eq("id", id);
   if (error) return formulaDbError(error);
   revalidatePath("/", "layout");
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const whole = (value: unknown, max: number) => Math.max(0, Math.min(max, Math.round(Number(value) || 0)));
+
+/**
+ * One finished round of "Susun ulang". It carries the id the browser gave it,
+ * so sending it again after a failure does nothing.
+ *
+ * No revalidatePath: the next round is already on the table, and the book
+ * keeps the round itself; it reads the page again when the game is left.
+ */
+export async function recordPlay(play: Omit<FormulaPlay, "played_at">): Promise<ActionResult> {
+  if (!UUID.test(String(play?.id)) || !UUID.test(String(play?.formula_id)) || (play.mode !== "mudah" && play.mode !== "sulit")) return { error: "Ronde ini tidak bisa dicatat." };
+  const { supabase } = await requireUser();
+  const row = {
+    id: play.id,
+    formula_id: play.formula_id,
+    mode: play.mode,
+    solved: play.solved === true,
+    seconds: whole(play.seconds, C.play.SECONDS_MAX),
+    mistakes: whole(play.mistakes, 999),
+    hints: whole(play.hints, 999),
+  };
+  const { error } = await supabase.from("study_formula_plays").upsert(row, { onConflict: "id", ignoreDuplicates: true });
+  if (error) return formulaDbError(error);
 }

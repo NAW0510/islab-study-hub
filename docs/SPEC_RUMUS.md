@@ -1,6 +1,6 @@
 # Spesifikasi: buku Rumus
 
-Status: sedang dikerjakan di cabang `feat/rumus` (mulai 27 Des 2026): data, mesin rumus, buku di Perpustakaan (koleksi dan meja rakit), dan halaman Daftar (`/studi/rumus`) sudah jadi; Susun ulang (§5) belum. Migrasi `20261227120000_study_formulas.sql` baru ada di stack lokal; penerapan ke remote menunggu konfirmasi Ngurah.
+Status: sedang dikerjakan di cabang `feat/rumus` (mulai 27 Des 2026): data, mesin rumus, buku di Perpustakaan (koleksi, meja rakit, dan Susun ulang), dan halaman Daftar (`/studi/rumus`) sudah jadi. Migrasi `20261227120000_study_formulas.sql` baru ada di stack lokal; penerapan ke remote menunggu konfirmasi Ngurah.
 
 ## 0. Ringkasan
 
@@ -31,6 +31,7 @@ Rumus adalah **pohon balok** (`tree.ts`). LaTeX selalu diturunkan darinya; serve
 | `latex.ts` | Pohon → LaTeX (dengan `tags`: setiap balok membawa id lewat `\htmlData`, hanya untuk KaTeX), LaTeX → pohon untuk "Tempel LaTeX", dan daftar simbol yang perlu arti |
 | `catalog.ts` | Balok, 11 tab, kata kunci pencarian; sekaligus daftar simbol yang boleh ada di rumus |
 | `recipes.ts` | Aturan petak rakit dan buku resep |
+| `round.ts`, `plays.ts` | Susun ulang (§5): satu ronde, dan urutan soal dari ronde-ronde sebelumnya |
 
 Balok: simbol, teks, pangkat/indeks, pecahan (dan kombinasi), akar, operator besar dengan batas, kurung, tanda di atas huruf, matriks. Slot kosong tampil sebagai kotak kecil; rumus dengan slot kosong bisa menjadi draf, tetapi tidak bisa disimpan.
 
@@ -78,7 +79,8 @@ Balok di tengah adalah dasarnya.
 | `/studi?buku=rumus` | Koleksi: lembar kaca berwarna bidangnya, terbaru di depan, paling banyak 8 terlihat; diputar dengan seret, roda, ← →, atau tombol |
 | `…&rumus=<id>` | Panel satu rumus: penjelasan, arti simbol, istilah sebidang, Ubah, Salin LaTeX, Hapus |
 | `…&rakit=baru`, `…&rakit=<id>` | Merakit rumus baru, atau mengubah yang ada |
-| `/studi/rumus` | Daftar dengan pencarian; "Rakit rumus" dan "Ubah" menuju meja di buku |
+| `…&main=<id>`, `…&main=mulai` | Susun ulang satu rumus, atau rumus yang gilirannya (§5) |
+| `/studi/rumus` | Daftar dengan pencarian; "Rakit rumus", "Ubah", dan "Susun ulang" menuju meja di buku |
 
 - **Membuka** (± 3 detik, dilewati dengan klik atau tombol apa pun): lembar lepas dari rak → sampulnya pecah menjadi piksel → tumbuh menjadi meja → berkas cahaya → rumus. Menutup memutarnya terbalik.
 - **Merakit**: kamera menunduk sampai permukaan meja mengisi kotak yang disediakan tata letak; permukaan itu petak rakitnya. Simbol berupa kaca dan memadat menjadi balok piksel saat ditaruh. Hasil di kanan meja, papan di atasnya, simbol di panel kanan (di ponsel: panel bawah).
@@ -87,16 +89,36 @@ Balok di tengah adalah dasarnya.
 
 | Berkas | Isi |
 |---|---|
-| `formulas-book.tsx` | Buku: alamat, koleksi, panel, dan meja rakit |
+| `formulas-book.tsx` | Buku: alamat, koleksi, panel, meja rakit, dan Susun ulang |
 | `table-scene.ts`, `table-textures.ts` | Adegan 3D dan tekstur piksel meja |
 | `formula-sheets.tsx` | Lembar koleksi |
 | `workbench.tsx`, `craft-grid.tsx`, `formula-board.tsx`, `inventory.tsx` | Merakit |
+| `rebuild.tsx` | Susun ulang |
+| `tabletop.tsx` | Kotak meja dan petaknya, dipakai Merakit dan Susun ulang |
 | `../book/stage.ts` | Yang dipakai bersama ketiga buku: pose di rak, terbang, berkas cahaya, bayangan |
 
 Lembar dan petak tetap elemen DOM, ditempelkan ke tempatnya di adegan dengan `matrix3d` (`lib/study/formulas/quad.ts`), jadi tulisan tetap tajam dan seret, keyboard, dan pembaca layar bekerja seperti biasa. Papan selalu menghadap kamera karena letak pangkat, indeks, dan kursornya diukur dari huruf di layar.
 
-Data uji lokal: `node scripts/seed-local-formulas.mjs --reset` (`--banyak` untuk 60 rumus).
+Data uji lokal: `node scripts/seed-local-formulas.mjs --reset` (`--banyak` untuk 60 rumus, `--ronde` untuk contoh ronde Susun ulang).
 
-## 5. Susun ulang (belum dibuat)
+## 5. Susun ulang
 
-Dimainkan di meja yang sama. Mudah: kerangka diberikan, isi slotnya. Sulit: hanya balok. Ada pengecoh; waktu, salah, dan petunjuk dicatat. Urutan: belum pernah → paling sering salah → paling lama. `a+b` dan `b+a` dianggap berbeda.
+Satu rumus dibongkar, lalu disusun lagi di meja yang sama. Balok-baloknya tergeletak di permukaan meja (3×3 sampai 5×5 petak); yang sama bertumpuk dengan angka jumlahnya. Papan di atasnya tempat menyusun. Nama dan penjelasan rumus menjadi petunjuk soal; arti simbol tampil setelah ronde selesai.
+
+| | Mudah | Sulit |
+|---|---|---|
+| Papan | Kerangka dengan paling banyak 10 slot (=, koma, titik koma, titik dua, dan aksen tetap di tempat) | Kosong |
+| Balok di meja | Isi slotnya + 3 pengecoh | Semua balok, juga pecahan, akar, dan kurung + 4 pengecoh |
+| Salah | Balok yang keliru langsung ditolak dan dihitung satu | "Periksa" menandai balok yang tidak di tempatnya, dihitung satu tiap kali. Belum lengkap bukan salah |
+| Petunjuk | Mengisi slot yang dipilih | Memperlihatkan seluruh rumus 3 detik |
+| Selesai | Semua slot terisi | Sendiri, begitu rumusnya sama |
+
+- **Sama** berarti tampak sama: `a+b` dan `b+a` berbeda, `{x_i}^2` dan `x_i^2` sama.
+- **Pengecoh** dipilih dari simbol yang mirip (`ALIKE` di `round.ts`), tidak pernah simbol yang ada di rumusnya.
+- **Sulit** butuh paling banyak 25 balok berbeda; rumus yang lebih besar hanya bisa Mudah.
+- Seret, klik (angkat lalu taruh), dan ketik bekerja seperti di meja rakit. Di Mudah tombol panah berpindah slot. Di Sulit pangkat dan indeks ditentukan letaknya, dan balok yang diseret keluar papan kembali ke tumpukannya.
+- **Waktu** berhenti saat tab disembunyikan. Tidak ada batas waktu.
+- Ronde dicatat saat tersusun atau menyerah. Keluar di tengah jalan tidak dicatat. Gagal tersimpan: toast dengan "Coba lagi".
+- **Urutan** (`queueOf`): belum pernah → paling banyak salah dan petunjuk di 5 ronde terakhir (menyerah = 5) → paling lama. Saringan koleksi yang aktif ikut berlaku, dan "Rumus berikutnya" mendahulukan yang belum dimainkan sejak bukunya dibuka.
+- **Perlu diulang**: ronde terakhirnya menyerah, atau salah + petunjuk ≥ 3. Tampil sebagai saringan di koleksi dan di panel rumusnya; hilang setelah ronde yang lebih baik.
+- Tingkat terakhir diingat di browser. Bunyi mengikuti tombol bunyi meja rakit.

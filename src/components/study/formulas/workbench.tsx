@@ -1,7 +1,7 @@
 "use client";
 
 import "./craft.css";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, ClipboardPaste, CornerLeftUp, Eraser, Redo2, Trash2, Undo2, Volume2, VolumeX } from "lucide-react";
 import {
   addScript, clearBoard, clearGrid, dropLabel, eraseForward, eraseOnBoard, fromDraft, insertTree, isEmptyBench, leaveOnBoard, loadRecipe, moveOnBoard, newBench, pick, place, putAtCaret, redo, remember,
@@ -11,8 +11,6 @@ import {
 import type { TabId } from "@/lib/study/formulas/catalog";
 import { FORMULA_CONFIG } from "@/lib/study/formulas/config";
 import { toLatex } from "@/lib/study/formulas/latex";
-import { quadTransform } from "@/lib/study/formulas/quad";
-import { cellsOnTop } from "@/lib/study/formulas/sheets";
 import { countEmpty, find, untag, type StoredRow } from "@/lib/study/formulas/tree";
 import type { StudyFormula, VocabDomain } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -24,6 +22,7 @@ import { Inventory } from "./inventory";
 import { setSound, soundOn, tok } from "./sound";
 import { PasteLatex, RecipeBook, SaveFormula } from "./table-dialogs";
 import type { TableScene } from "./table-scene";
+import { useTable } from "./tabletop";
 import { Tex } from "./tex";
 import { useCarry } from "./use-carry";
 
@@ -107,9 +106,6 @@ export default function Workbench({
   const ghost = useRef<HTMLDivElement>(null);
   const board = useRef<BoardHandle>(null);
   const search = useRef<HTMLInputElement>(null);
-  const tableTop = useRef<HTMLDivElement>(null);
-  const boardBox = useRef<HTMLDivElement>(null);
-  const cells = useRef<HTMLDivElement>(null);
   const saved = useRef(false);
 
   const noise = useCallback((kind: "take" | "place" | "refuse") => sound && tok(kind), [sound]);
@@ -167,29 +163,7 @@ export default function Workbench({
 
   // The table under the layout: its top in the box kept for it, the cells on the wood.
   const { rows, columns } = cellsOf(bench);
-  const lay = useCallback(() => {
-    const top = tableTop.current?.getBoundingClientRect();
-    const above = boardBox.current?.getBoundingClientRect();
-    const el = cells.current;
-    if (!top || !above || !el) return;
-    if (scene) return scene.setCraftLayout(top, above);
-    const on = cellsOnTop(rows, columns);
-    const l = top.left + on.left * top.width;
-    const t = top.top + on.top * top.height;
-    const r = l + on.width * top.width;
-    const b = t + on.height * top.height;
-    el.style.transform = quadTransform(el.offsetWidth, el.offsetHeight, [[l, t], [r, t], [r, b], [l, b]]) ?? "";
-    el.style.visibility = "visible";
-  }, [scene, rows, columns]);
-  useLayoutEffect(() => {
-    lay();
-    const observer = new ResizeObserver(lay);
-    if (tableTop.current) observer.observe(tableTop.current);
-    if (boardBox.current) observer.observe(boardBox.current);
-    return () => observer.disconnect();
-  }, [lay]);
-  useLayoutEffect(() => scene?.setCells(cells.current, rows, columns), [scene, rows, columns]);
-  useEffect(() => () => scene?.setCells(null, 3, 3), [scene]);
+  const { tableTop, boardBox, cells } = useTable(scene, rows, columns);
 
   // Leaving hands the keyboard back to where it came from.
   useEffect(() => {
@@ -292,7 +266,6 @@ export default function Workbench({
       data-leaving={leaving || undefined}
       data-carrying={carry ? (dragging ? "drag" : "click") : undefined}
       onKeyDown={tableKey}
-      onScroll={lay}
     >
       <header className="craft-side">
         <button type="button" className="btn btn-ghost btn-sm -ml-2" onClick={onClose}>

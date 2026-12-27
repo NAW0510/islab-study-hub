@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Search, X } from "lucide-react";
 import { weekNumberFor } from "@/lib/report-template";
-import type { StudyFormula, StudyLanguage, StudyWord, SubjectRef, TopicRef, VocabDomain, VocabTerm } from "@/lib/types";
+import type { FormulaPlay, StudyFormula, StudyLanguage, StudyWord, SubjectRef, TopicRef, VocabDomain, VocabTerm } from "@/lib/types";
 import type { MapPoint } from "@/lib/vocab/map-model";
 import { useUrlFilters } from "@/lib/use-url-filters";
 import { excerpt, normalizeSearch } from "@/lib/utils";
@@ -81,7 +81,7 @@ type BookClosing = { book: Book; to: () => DOMRect | null; style: "fly" | "dive"
 /** The Bahasa book's contents: its languages and words, for its cover and its atlas. */
 export type LanguageShelf = { languages: StudyLanguage[]; words: StudyWord[] };
 /** The Rumus book's; `missing` where its tables are not in the database yet. */
-export type FormulaShelf = { formulas: StudyFormula[]; missing: boolean };
+export type FormulaShelf = { formulas: StudyFormula[]; plays: FormulaPlay[]; missing: boolean };
 
 /** Where a sheet rests on the shelf right now (a book flies back onto it). */
 const sheetRect = (id: string) => document.querySelector<HTMLElement>(`[data-term-id="${id}"] .library-sheet`)?.getBoundingClientRect() ?? null;
@@ -101,7 +101,7 @@ const sheetRect = (id: string) => document.querySelector<HTMLElement>(`[data-ter
  *               the pull to the next term at its end (next-threshold.tsx);
  *   the atlas   ?buku=bahasa (+ ?negara=JP): the Bahasa book opened over the
  *               library (study/atlas/language-atlas.tsx);
- *   the table   ?buku=rumus (+ ?rumus=<id>, ?rakit=baru|<id>): the Rumus
+ *   the table   ?buku=rumus (+ ?rumus=, ?rakit=, ?main=<id>): the Rumus
  *               book opened over the library, a crafting table under a
  *               hologram of formulas (study/formulas/formulas-book.tsx).
  *
@@ -518,7 +518,7 @@ export function LibraryPage({
   /** Out of a book, to the shelf (a fresh visit has no history to go back to). */
   const exitBook = useCallback(() => {
     const url = new URL(window.location.href);
-    for (const key of ["buku", "negara", "bidang", "istilah", "rumus", "rakit"]) url.searchParams.delete(key);
+    for (const key of ["buku", "negara", "bidang", "istilah", "rumus", "rakit", "main"]) url.searchParams.delete(key);
     pushed.current += 1;
     window.history.pushState(null, "", url);
   }, []);
@@ -722,6 +722,7 @@ export function LibraryPage({
       {Formulas && showsBook("rumus") && (
         <Formulas
           formulas={formulas.formulas}
+          plays={formulas.plays}
           missing={formulas.missing}
           domains={domains}
           terms={formulaTerms}

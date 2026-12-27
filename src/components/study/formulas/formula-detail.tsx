@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { Copy, Pencil, Trash2 } from "lucide-react";
+import { useState, useTransition, type ReactNode } from "react";
+import { Copy, Pencil, Puzzle, Trash2 } from "lucide-react";
 import { deleteFormula, restoreFormula } from "@/lib/actions/formulas";
 import { callAction } from "@/lib/call-action";
-import type { StudyFormula } from "@/lib/types";
+import type { PlayRecord } from "@/lib/study/formulas/plays";
+import type { FormulaSymbol, StudyFormula } from "@/lib/types";
+import { formatDate } from "@/lib/utils";
 import { useToast } from "../../toast";
 
 /** An Istilah Teknis, with every domain it belongs to. */
@@ -49,29 +51,23 @@ export function FormulaDetail({
   formula: x,
   terms,
   html,
+  children,
 }: {
   formula: StudyFormula;
   /** Istilah Teknis of the same field. */
   terms: TermRef[];
   /** Typeset HTML of the formula (`display`) or of one of its symbols. */
   html: (latex: string, display: boolean) => string;
+  /** Between what it says and the terms of its field. */
+  children?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
-  const symbols = x.symbols.filter((s) => s.meaning.trim());
   return (
     <>
       <div className="formula-sheet formula-sheet-lg" tabIndex={0} role="group" aria-label={`Rumus ${x.name}`} dangerouslySetInnerHTML={{ __html: html(x.latex, true) }} />
       {x.meaning.trim() && <p className="mt-4 whitespace-pre-wrap text-[0.9375rem] text-text-2">{x.meaning}</p>}
-      {symbols.length > 0 && (
-        <dl className="mt-5 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 border-t border-border pt-4">
-          {symbols.map((s) => (
-            <div key={s.tex} className="contents">
-              <dt className="text-right" dangerouslySetInnerHTML={{ __html: html(s.tex, false) }} />
-              <dd className="text-[0.9375rem] text-text-2">{s.meaning}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <SymbolList symbols={x.symbols} html={html} />
+      {children}
       {terms.length > 0 && (
         <div className="mt-5 border-t border-border pt-4">
           <h3 className="label">Istilah di bidang ini</h3>
@@ -90,6 +86,45 @@ export function FormulaDetail({
         </div>
       )}
     </>
+  );
+}
+
+/** What its symbols stand for, those with a meaning. */
+export function SymbolList({ symbols, html }: { symbols: readonly FormulaSymbol[]; html: (latex: string, display: boolean) => string }) {
+  const shown = symbols.filter((s) => s.meaning.trim());
+  if (shown.length === 0) return null;
+  return (
+    <dl className="mt-5 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 border-t border-border pt-4">
+      {shown.map((s) => (
+        <div key={s.tex} className="contents">
+          <dt className="text-right" dangerouslySetInnerHTML={{ __html: html(s.tex, false) }} />
+          <dd className="text-[0.9375rem] text-text-2">{s.meaning}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** How "Susun ulang" went with this formula, and the way into it. */
+export function PlayLine({ record, onPlay, onNear }: { record: PlayRecord | undefined; onPlay: () => void; onNear?: () => void }) {
+  const last = record?.last;
+  const slips = last ? last.mistakes + last.hints : 0;
+  return (
+    <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4">
+      <p className="min-w-0 text-sm text-text-2">
+        {last ? (
+          <>
+            {record.repeat && <span className="font-semibold text-text">Perlu diulang. </span>}
+            {record.rounds} ronde, terakhir {formatDate(last.played_at, { withYear: false })}: {last.solved ? (slips === 0 ? "tanpa salah" : `${last.mistakes} salah, ${last.hints} petunjuk`) : "menyerah"}
+          </>
+        ) : (
+          "Belum pernah disusun ulang."
+        )}
+      </p>
+      <button type="button" className="btn btn-secondary btn-sm shrink-0" onClick={onPlay} onPointerEnter={onNear} onFocus={onNear}>
+        <Puzzle className="size-4" aria-hidden="true" /> Susun ulang
+      </button>
+    </div>
   );
 }
 

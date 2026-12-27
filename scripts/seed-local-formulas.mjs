@@ -6,6 +6,7 @@
  *   node scripts/seed-local-formulas.mjs            add the formulas below (skips names that exist)
  *   node scripts/seed-local-formulas.mjs --reset    remove the dev account's formulas first
  *   node scripts/seed-local-formulas.mjs --banyak   and fill up to 60, for the turning wall
+ *   node scripts/seed-local-formulas.mjs --ronde    and rounds of "Susun ulang": good, bad, given up
  *
  * Fields are the dev account's Istilah Teknis domains of the same name, where
  * they exist (node scripts/seed-local-vocab.mjs makes them).
@@ -60,3 +61,26 @@ for (const [i, [name, field, latex, meaning, symbols]] of list.entries()) {
   added += 1;
 }
 console.log(`${added} rumus baru di akun dev lokal.`);
+
+if (process.argv.includes("--ronde")) {
+  // Name, mode, solved, seconds, mistakes, hints, days ago.
+  const ROUNDS = [
+    ["Rumus abc", "mudah", true, 48, 4, 1, 6],
+    ["Rumus abc", "sulit", false, 95, 3, 2, 2],
+    ["Softmax", "mudah", true, 41, 1, 0, 4],
+    ["Energi massa", "mudah", true, 9, 0, 0, 5],
+    ["Energi massa", "sulit", true, 16, 0, 0, 1],
+  ];
+  const ids = new Map((await rest("study_formulas?select=id,name&deleted_at=is.null")).map((x) => [x.name, x.id]));
+  const rounds = ROUNDS.filter(([name]) => ids.has(name)).map(([name, mode, solved, seconds, mistakes, hints, days]) => ({
+    formula_id: ids.get(name),
+    mode,
+    solved,
+    seconds,
+    mistakes,
+    hints,
+    played_at: new Date(Date.now() - days * 86400000).toISOString(),
+  }));
+  await rest("study_formula_plays", { method: "POST", body: JSON.stringify(rounds) });
+  console.log(`${rounds.length} ronde contoh.`);
+}

@@ -5,11 +5,11 @@ import type { Bench, Carry, Target } from "@/lib/study/formulas/bench";
 import { toLatex } from "@/lib/study/formulas/latex";
 import { boardHtml } from "@/lib/study/formulas/render";
 import { find, type Caret, type SlotRef } from "@/lib/study/formulas/tree";
-import { distance, emptyAt, nodeAt, resolveDrop, type BoardDrop, type Box, type NodeBox, type SlotBox } from "@/lib/study/formulas/zones";
+import { aimAt, distance, emptyAt, nodeAt, resolveDrop, type BoardDrop, type Box, type NodeBox, type SlotBox } from "@/lib/study/formulas/zones";
 
 export type BoardHandle = {
   /** Where a carried block would land at a point of the screen. */
-  target: (x: number, y: number) => Target;
+  target: (x: number, y: number) => Target | null;
   /** The block under a point, for picking it up. */
   nodeUnder: (x: number, y: number) => string | null;
   /** The caret (and selection) a click at a point asks for. */
@@ -56,7 +56,8 @@ function measure(root: HTMLElement): Measured {
     if (el.dataset.n) {
       let depth = 0;
       for (let up = el.parentElement?.closest("[data-n]"); up; up = up.parentElement?.closest("[data-n]")) depth += 1;
-      nodes.push({ ...b, id: el.dataset.n, depth });
+      const slot = el.parentElement?.closest<HTMLElement>("[data-s]")?.dataset.s?.split(".")[1];
+      nodes.push({ ...b, id: el.dataset.n, depth, slot });
     } else if (el.dataset.s && el.querySelector(":scope > .fx-empty, :scope > * > .fx-empty") && !el.querySelector("[data-n]")) {
       const [node, slot] = el.dataset.s.split(".");
       empties.push({ ...b, at: { node, slot } });
@@ -103,8 +104,9 @@ function dropBox(m: Measured, drop: BoardDrop, bench: Bench): { box: Box; shape:
   }
 }
 
-type Marks = { caret: Box | null; caretSlot: Box | null; selected: Box | null; drop: { box: Box; shape: string } | null; carried: Box | null };
-const NO_MARKS: Marks = { caret: null, caretSlot: null, selected: null, drop: null, carried: null };
+type Marks = { caret: Box | null; caretSlot: Box | null; selected: Box | null; drop: { box: Box; shape: string } | null; carried: Box | null; wrong: Box[] };
+const NO_MARKS: Marks = { caret: null, caretSlot: null, selected: null, drop: null, carried: null, wrong: [] };
+const NONE: readonly string[] = [];
 
 /**
  * The sheet the formula is built on: real KaTeX, with every block and slot
@@ -118,6 +120,11 @@ export function FormulaBoard({
   onPress,
   onKeyDown,
   onEnter,
+  aims = null,
+  wrong = NONE,
+  done = false,
+  hint = "Seret balok atau hasil rakitan ke sini, atau langsung mengetik",
+  help = "Ketik huruf, angka, ^ untuk pangkat, _ untuk indeks, / untuk pecahan. Tombol panah menggeser kursor, Spasi keluar dari slot.",
   ref,
 }: {
   bench: Bench;
@@ -127,6 +134,16 @@ export function FormulaBoard({
   onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => void;
   /** Enter while something is carried: it lands at the caret. */
   onEnter: () => void;
+  /** "Susun ulang": only these blocks take a drop, each as a whole. */
+  aims?: ReadonlySet<string> | null;
+  /** Blocks marked as out of place. */
+  wrong?: readonly string[];
+  /** Finished: shown, no longer edited. */
+  done?: boolean;
+  /** What an empty board says. */
+  hint?: string;
+  /** For screen readers: how to use it by keyboard. */
+  help?: string;
   ref: Ref<BoardHandle>;
 }) {
   const paper = useRef<HTMLDivElement>(null);
@@ -148,14 +165,16 @@ export function FormulaBoard({
     () => ({
       target: (x, y) => {
         const m = boxes();
-        return { to: "papan", drop: resolveDrop(m.nodes, m.empties, bench.board.length, x, y) };
+        if (!aims) return { to: "papan", drop: resolveDrop(m.nodes, m.empties, bench.board.length, x, y) };
+        const near = nodeAt(m.nodes.filter((n) => aims.has(n.id)), x, y);
+        return near ? { to: "papan", drop: { kind: "zone", id: near.id, zone: "middle" } } : null;
       },
       nodeUnder: (x, y) => nodeAt(boxes().nodes, x, y, 6)?.id ?? null,
       caretAt: (x, y) => {
         const m = boxes();
         const slot = emptyAt(m.empties, x, y);
         if (slot) return { caret: { at: slot.at, i: 0 }, selected: null };
-        const near = nodeAt(m.nodes, x, y);
+        const near = aimAt(m.nodes, x, y);
         const hit = near && find(bench.board, near.id);
         if (!near || !hit) {
           const left = Math.min(...m.nodes.map((n) => n.left));
@@ -166,7 +185,7 @@ export function FormulaBoard({
       },
       focus: () => paper.current?.focus({ preventScroll: true }),
     }),
-    [bench.board, boxes],
+    [aims, bench.board, boxes],
   );
 
   // The formula fills the sheet but never leaves it: its size follows its length.
@@ -212,8 +231,9 @@ export function FormulaBoard({
       selected: selected ? local(selected) : null,
       drop: drop ? { box: local(drop.box), shape: drop.shape } : null,
       carried: carried ? local(carried) : null,
+      wrong: m.nodes.filter((n) => wrong.includes(n.id)).map(local),
     });
-  }, [bench, boxes, carry, over]);
+  }, [bench, boxes, carry, over, wrong]);
 
   useLayoutEffect(fit, [fit, html, fontsReady]);
   useLayoutEffect(draw, [draw, html, fontsReady]);
@@ -245,6 +265,7 @@ export function FormulaBoard({
       data-drop="papan"
       data-over={over?.to === "papan" || undefined}
       data-empty={bench.board.length === 0 || undefined}
+      data-done={done || undefined}
       tabIndex={0}
       role="textbox"
       aria-multiline="false"
@@ -261,11 +282,11 @@ export function FormulaBoard({
       onBlur={() => setFocused(false)}
     >
       <p id="craft-board-help" className="sr-only">
-        Ketik huruf, angka, ^ untuk pangkat, _ untuk indeks, / untuk pecahan. Tombol panah menggeser kursor, Spasi keluar dari slot.
+        {help}
       </p>
       {bench.board.length === 0 ? (
         <p className="craft-paper-hint" aria-hidden="true">
-          {carry ? "Lepas di sini" : "Seret balok atau hasil rakitan ke sini, atau langsung mengetik"}
+          {carry ? "Lepas di sini" : hint}
           {focused && !carry && <span className="craft-caret craft-caret-inline" />}
         </p>
       ) : (
@@ -273,9 +294,12 @@ export function FormulaBoard({
       )}
       <div className="craft-marks" aria-hidden="true">
         {marks.carried && bench.board.length > 0 && <Mark box={marks.carried} className="craft-mark-carried" pad={3} />}
+        {marks.wrong.map((box, i) => (
+          <Mark key={i} box={box} className="craft-mark-wrong" pad={4} />
+        ))}
         {marks.selected && !carry && <Mark box={marks.selected} className="craft-mark-selected" pad={4} />}
         {marks.caretSlot && !carry && bench.board.length > 0 && <Mark box={marks.caretSlot} className="craft-mark-slot" pad={3} focused={focused} />}
-        {marks.caret && !carry && focused && bench.board.length > 0 && !bench.selected && <Mark box={marks.caret} className="craft-caret" pad={0} />}
+        {marks.caret && !carry && focused && !aims && !done && bench.board.length > 0 && !bench.selected && <Mark box={marks.caret} className="craft-caret" pad={0} />}
         {marks.drop && carry && bench.board.length > 0 && <Mark box={marks.drop.box} className="craft-mark-drop" shape={marks.drop.shape} pad={marks.drop.shape === "ring" ? 4 : 0} />}
       </div>
     </div>

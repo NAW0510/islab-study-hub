@@ -30,7 +30,7 @@ export type Bench = Table & {
   note: Note | null;
 };
 
-export type Source = { from: "inventaris"; id: string } | { from: "petak"; i: number } | { from: "papan"; id: string } | { from: "hasil" };
+export type Source = { from: "inventaris"; id: string } | { from: "petak"; i: number } | { from: "papan"; id: string } | { from: "hasil" } | { from: "potongan"; i: number };
 export type Carry = { row: Row; source: Source };
 export type Target = { to: "petak"; i: number } | { to: "papan"; drop: BoardDrop } | { to: "buang" };
 
@@ -43,7 +43,8 @@ export function newBench(tree: StoredRow = []): Bench {
 
 // ------------------------------------------------------------------ small steps
 
-const note = (b: Bench, text: string, tone: Note["tone"] = "info"): Bench => ({ ...b, note: { text, tone, n: (b.note?.n ?? 0) + 1 } });
+/** Something to say on the status line. */
+export const note = (b: Bench, text: string, tone: Note["tone"] = "info"): Bench => ({ ...b, note: { text, tone, n: (b.note?.n ?? 0) + 1 } });
 
 /** A change undo can take back. */
 function change(b: Bench, next: Partial<Bench>): Bench {
@@ -119,6 +120,9 @@ export function pick(b: Bench, source: Source): Carry | null {
       const row = resultOf(b.grid);
       return row ? { row, source } : null;
     }
+    // A block of "Susun ulang": its round knows it (round.ts).
+    case "potongan":
+      return null;
   }
 }
 

@@ -6,7 +6,7 @@ import {
 import { fromLatex, toLatex } from "./latex";
 import { CELL, RECIPES } from "./recipes";
 import { ROOT, type StoredRow } from "./tree";
-import { nodeAt, resolveDrop, zoneOf, type NodeBox } from "./zones";
+import { aimAt, nodeAt, resolveDrop, zoneOf, type NodeBox } from "./zones";
 
 const read = (tex: string): StoredRow => (fromLatex(tex) as { row: StoredRow }).row;
 const inv = (id: string): Source => ({ from: "inventaris", id });
@@ -223,5 +223,28 @@ describe("zones", () => {
     expect(resolveDrop([x], [], 1, 500, 120)).toEqual({ kind: "caret", caret: { at: ROOT, i: 1 } });
     expect(resolveDrop([x], [], 1, 10, 120)).toEqual({ kind: "caret", caret: { at: ROOT, i: 0 } });
     expect(resolveDrop([], [], 0, 10, 10)).toEqual({ kind: "caret", caret: { at: ROOT, i: 0 } });
+  });
+});
+
+describe("aiming inside a structure", () => {
+  // A wide fraction over a short denominator, "2a", next to x² with its power.
+  const frac: NodeBox = { id: "f", depth: 0, left: 0, top: 0, right: 200, bottom: 80 };
+  const two: NodeBox = { id: "2", depth: 1, left: 85, top: 48, right: 100, bottom: 74, slot: "den" };
+  const a: NodeBox = { id: "a", depth: 1, left: 101, top: 52, right: 115, bottom: 74, slot: "den" };
+  const power: NodeBox = { id: "s", depth: 0, left: 220, top: 10, right: 250, bottom: 50 };
+  const base: NodeBox = { id: "x", depth: 1, left: 220, top: 26, right: 238, bottom: 50, slot: "base" };
+  const nodes = [frac, two, a, power, base];
+
+  it("means the block beside the point", () => {
+    expect(aimAt(nodes, 128, 62)?.id).toBe("a");
+    expect(aimAt(nodes, 60, 62)?.id).toBe("2");
+    expect(resolveDrop(nodes, [], 2, 128, 62)).toEqual({ kind: "zone", id: "a", zone: "right" });
+  });
+
+  it("still means the structure far from its blocks, on the bar, and outside", () => {
+    expect(aimAt(nodes, 180, 62)?.id).toBe("f");
+    expect(aimAt(nodes, 108, 42)?.id).toBe("f");
+    expect(aimAt(nodes, 206, 40)?.id).toBe("f");
+    expect(aimAt(nodes, 244, 44)?.id).toBe("s");
   });
 });

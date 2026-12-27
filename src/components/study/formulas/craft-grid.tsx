@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 import { ArrowUp, Minus, Plus, X } from "lucide-react";
 import { activeCells, resultOf, type Bench, type Source } from "@/lib/study/formulas/bench";
 import { FORMULA_CONFIG } from "@/lib/study/formulas/config";
@@ -8,7 +8,7 @@ import { toLatex } from "@/lib/study/formulas/latex";
 import { missingSlots, refusal, rolesFor, unusedCells } from "@/lib/study/formulas/recipes";
 import type { MatrixEnv } from "@/lib/study/formulas/tree";
 import { BlockFace } from "./blocks";
-import { drawTop } from "./table-textures";
+import { Tabletop } from "./tabletop";
 import type { Carrying } from "./use-carry";
 
 const ENVS: { env: MatrixEnv; label: string }[] = [
@@ -71,16 +71,6 @@ export function CraftGrid({
   const missing = missingSlots(result);
   const resultSource: Source = { from: "hasil" };
 
-  const wood = useRef<HTMLCanvasElement>(null);
-  useLayoutEffect(() => {
-    const canvas = wood.current;
-    if (!flat || !canvas) return;
-    const top = drawTop(rows, columns);
-    canvas.width = top.width;
-    canvas.height = top.height;
-    canvas.getContext("2d")?.drawImage(top, 0, 0);
-  }, [flat, rows, columns]);
-
   const cellKey = (i: number) => (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === "Enter" || e.key === " ") return;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
@@ -124,9 +114,7 @@ export function CraftGrid({
         </button>
       </div>
 
-      <div ref={topRef} className="craft-tabletop" data-flat={flat || undefined}>
-        {flat && <canvas ref={wood} aria-hidden="true" />}
-      </div>
+      <Tabletop flat={flat} rows={rows} columns={columns} ref={topRef} />
 
       <div
         ref={cellsRef}

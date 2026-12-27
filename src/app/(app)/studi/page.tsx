@@ -23,7 +23,7 @@ export default async function StudyRoute({
   const sp = await searchParams;
 
   // The same light read as the Daftar page; search, fields, rooms and term pages all run in the browser.
-  const [termsRes, domainsRes, profile, { subjects, topics }, study, { formulas, missing }, pointsRes] = await Promise.all([
+  const [termsRes, domainsRes, profile, { subjects, topics }, study, { formulas, plays, missing }, pointsRes] = await Promise.all([
     loadVocabTerms(supabase),
     supabase.from("vocab_domains").select("*").is("deleted_at", null).order("name"),
     getProfile(supabase),
@@ -53,7 +53,7 @@ export default async function StudyRoute({
       programStart={profile?.program_start ?? DEFAULT_PROGRAM_START}
       initial={initial}
       languages={{ languages: study.languages, words: study.words }}
-      formulas={{ formulas, missing }}
+      formulas={{ formulas, plays, missing }}
       mapPoints={(pointsRes.data ?? []) as MapPoint[]}
     />
   );

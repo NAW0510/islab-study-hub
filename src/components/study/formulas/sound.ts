@@ -23,14 +23,22 @@ export function setSound(on: boolean) {
 }
 
 export function tok(kind: "take" | "place" | "refuse") {
+  beep(kind === "take" ? S.TAKE_HZ : kind === "place" ? S.PLACE_HZ : S.REFUSE_HZ, 0, kind === "refuse" ? "sawtooth" : "square");
+}
+
+/** A round finished: the same wood, three steps up. */
+export function fanfare() {
+  S.DONE_HZ.forEach((hz, i) => beep(hz, i * S.DONE_STEP, "square"));
+}
+
+function beep(hz: number, after: number, type: OscillatorType) {
   try {
     audio ??= new AudioContext();
     if (audio.state === "suspended") void audio.resume();
-    const t = audio.currentTime + 0.005;
+    const t = audio.currentTime + 0.005 + after;
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.type = kind === "refuse" ? "sawtooth" : "square";
-    const hz = kind === "take" ? S.TAKE_HZ : kind === "place" ? S.PLACE_HZ : S.REFUSE_HZ;
+    osc.type = type;
     osc.frequency.setValueAtTime(hz, t);
     osc.frequency.exponentialRampToValueAtTime(hz * 0.6, t + S.SECONDS);
     gain.gain.setValueAtTime(S.GAIN, t);

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef } from "react";
-import { Copy, Hammer, Pencil, Search, Trash2, X } from "lucide-react";
+import { Copy, Hammer, Pencil, Puzzle, Search, Trash2, X } from "lucide-react";
 import { weekNumberFor } from "@/lib/report-template";
 import type { StudyFormula, VocabDomain } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
@@ -22,8 +22,9 @@ const NO_FIELD = "tanpa";
 
 type Filters = { bidang?: string; q?: string };
 
-/** The crafting table stands in the book: making or changing a formula goes there. */
+/** The crafting table stands in the book: making or changing a formula goes there, and so does "Susun ulang". */
 const tableHref = (id: string) => `/studi?buku=rumus&rakit=${id}`;
+const GAME_HREF = "/studi?buku=rumus&main=mulai";
 const toTable = { onPointerEnter: preloadLibraryWorld, onFocus: preloadLibraryWorld };
 
 /** Opens or closes a formula in the address, so Back closes it. */
@@ -111,7 +112,20 @@ export function FormulaBrowser({
 
   return (
     <>
-      <PageHeader title="Rumus" description={`${formulas.length} rumus · ${fields.length} bidang · ${newThisWeek} baru minggu ini`} actions={craftButton} />
+      <PageHeader
+        title="Rumus"
+        description={`${formulas.length} rumus · ${fields.length} bidang · ${newThisWeek} baru minggu ini`}
+        actions={
+          <>
+            {formulas.length > 0 && (
+              <Link href={GAME_HREF} className="btn btn-secondary" {...toTable}>
+                <Puzzle className="size-4" aria-hidden="true" /> Susun ulang
+              </Link>
+            )}
+            {craftButton}
+          </>
+        }
+      />
 
       <NavSlot>
         <div role="group" aria-label="Pilih bidang">

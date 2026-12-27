@@ -61,6 +61,8 @@ export type TableScene = {
   setPicked(id: string | null): void;
   /** A new formula's sheet flies in from the board. */
   arrive(id: string): void;
+  /** A round of "Susun ulang" came out right: the sparks burst. */
+  cheer(): void;
   /** Crafting (looking down at the cells) or the collection. */
   setCrafting(on: boolean): void;
   /** Where the layout wants the table's top and the board while crafting. */
@@ -117,6 +119,7 @@ const SPARK_VERTEX = /* glsl */ `
   uniform float uTime;
   uniform float uScale;
   uniform float uOn;
+  uniform float uJoy;
   varying float vAlpha;
   void main() {
     float life = fract(aSeed.x + uTime * (0.05 + 0.06 * aSeed.y));
@@ -126,7 +129,7 @@ const SPARK_VERTEX = /* glsl */ `
     p.xz *= 1.0 + life * 0.9;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = (0.022 + 0.022 * aSeed.z) * uScale / -mv.z;
+    gl_PointSize = (0.022 + 0.022 * aSeed.z) * (1.0 + uJoy * 1.4) * uScale / -mv.z;
     vAlpha = uOn * smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.45, 1.0, life));
   }
 `;
@@ -275,7 +278,7 @@ export async function createTable(opts: TableOptions): Promise<TableScene> {
     sparkGeometry.setAttribute("position", new THREE.BufferAttribute(at, 3));
     sparkGeometry.setAttribute("aSeed", new THREE.BufferAttribute(seed, 3));
   }
-  const sparkUniforms = { uTime: { value: 0 }, uScale: { value: 1 }, uOn: { value: 0 }, uColour: { value: holo.clone() } };
+  const sparkUniforms = { uTime: { value: 0 }, uScale: { value: 1 }, uOn: { value: 0 }, uJoy: { value: 0 }, uColour: { value: holo.clone() } };
   const sparkMat = keep(new THREE.ShaderMaterial({ vertexShader: SPARK_VERTEX, fragmentShader: SPARK_FRAGMENT, uniforms: sparkUniforms, transparent: true, depthWrite: false }));
   const sparks = new THREE.Points(sparkGeometry, sparkMat);
   sparks.position.copy(topCentre);
@@ -406,6 +409,7 @@ export async function createTable(opts: TableOptions): Promise<TableScene> {
   let picked: string | null = null;
   const raised = new Map<string, number>();
   let arriving: { id: string; at: number } | null = null;
+  let cheered = -Infinity;
   let cells: { el: HTMLElement; rows: number; columns: number } | null = null;
   const matrix = new THREE.Matrix4();
   const euler = new THREE.Euler();
@@ -529,7 +533,9 @@ export async function createTable(opts: TableOptions): Promise<TableScene> {
     }
     beamUniforms.uIntensity.value = beamOn * HOLO.BEAM * (dark ? 1.25 : 0.95);
     beam.visible = beamOn > 0.001;
-    sparkUniforms.uOn.value = beamOn * (1 - down * 0.6);
+    const joy = 1 - clamp01((clock - cheered) / HOLO.CHEER);
+    sparkUniforms.uJoy.value = joy;
+    sparkUniforms.uOn.value = beamOn * (1 - down * 0.6 + joy * 1.6);
     sparks.visible = beamOn > 0.001;
 
     // The sheets of the collection.
@@ -622,6 +628,9 @@ export async function createTable(opts: TableOptions): Promise<TableScene> {
     },
     arrive(id) {
       arriving = { id, at: clock };
+    },
+    cheer() {
+      cheered = clock;
     },
     setCrafting(on) {
       crafting = on;

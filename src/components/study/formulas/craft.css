@@ -29,7 +29,7 @@
   opacity: 0;
   pointer-events: none;
 }
-.craft[data-carrying] {
+:is(.craft, .craft-play)[data-carrying] {
   cursor: grabbing;
 }
 .craft:focus {
@@ -209,7 +209,7 @@
   white-space: nowrap;
   cursor: grab;
 }
-.craft[data-carrying] .craft-formula {
+[data-carrying] .craft-formula {
   cursor: grabbing;
 }
 .craft-formula .fx-empty {
@@ -558,7 +558,7 @@
 :is(.craft-slot, .craft-cell, .craft-result)[data-source]:not(:disabled):has(.craft-block) {
   cursor: grab;
 }
-.craft[data-carrying] :is(.craft-slot, .craft-cell, .craft-result) {
+[data-carrying] :is(.craft-slot, .craft-cell, .craft-result) {
   cursor: inherit;
 }
 [data-away] > .craft-block {
@@ -739,6 +739,146 @@
   pointer-events: none;
 }
 
+/* ── "Susun ulang" (rebuild.tsx): the blocks lie on the table ─────────── */
+.craft-game {
+  grid-template-columns: 15rem minmax(0, 1fr) 21rem;
+}
+.craft-play {
+  display: contents;
+}
+.craft-game .craft-strip[hidden] {
+  display: none;
+}
+.craft-game .craft-board {
+  grid-row: 2;
+}
+.craft-game .craft-status {
+  grid-row: 3;
+}
+.craft-game .craft-stand {
+  grid-row: 4;
+  grid-template: "top" minmax(0, 1fr) / minmax(0, 1fr);
+  justify-items: center;
+}
+.craft-game .craft-formula {
+  cursor: default;
+}
+.craft-game .craft-cells .craft-block {
+  animation-delay: calc(var(--i, 0) * 24ms);
+  animation-fill-mode: backwards;
+}
+.craft-round[data-state="playing"] ~ .craft-ghost {
+  cursor: grabbing;
+}
+/* How many lie on the pile, in the corner; the symbol moves over for it. */
+.craft-cells .craft-cell:has(> .craft-count) > .craft-block {
+  padding: 22px 26px 17px 4px;
+}
+.craft-count {
+  position: absolute;
+  right: -5px;
+  bottom: -2px;
+  z-index: 1;
+  min-width: 1.35em;
+  padding: 0 0.2em;
+  color: var(--paper);
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  background: var(--craft-ink);
+  pointer-events: none;
+}
+/* Out of place: marked until the next move. */
+.craft-mark-wrong {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  box-shadow: 0 0 0 2px var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .craft-mark-wrong {
+    animation: craft-shake 0.28s steps(6);
+  }
+}
+.craft-paper[data-done] {
+  background-color: color-mix(in srgb, var(--holo) 12%, transparent);
+  cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .craft-paper[data-done] {
+    animation: craft-done 0.9s var(--ease-std);
+  }
+}
+@keyframes craft-done {
+  from {
+    background-color: color-mix(in srgb, var(--holo) 55%, transparent);
+  }
+}
+/* A hint in Sulit: the whole formula, over what is built so far. */
+.craft-peek {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: 1.25rem 1.75rem;
+  color: var(--holo);
+  font-size: 2.25rem;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  pointer-events: none;
+}
+.craft-round {
+  display: flex;
+  grid-area: inventory;
+  align-self: start;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  max-height: 100%;
+  padding: 1.25rem;
+  overflow-y: auto;
+  border: 1px solid color-mix(in srgb, var(--holo) 42%, transparent);
+  border-radius: var(--r-panel);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(16px);
+}
+.craft-score {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.craft-score dt {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.craft-score dd {
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.craft-round-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.craft-past {
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.craft-past li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.1875rem 0;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+.craft-learned:empty {
+  display: none;
+}
+.craft-learned > dl {
+  margin-top: 0;
+}
+
 /* ── The recipe book (a normal dialog) ────────────────────────────────── */
 .craft-recipe {
   display: flex;
@@ -861,6 +1001,36 @@
     padding: 0.625rem 0.75rem 0;
     gap: 0.5rem;
   }
+  /* "Susun ulang": its name stays in sight, and the round is a low panel under the table. */
+  .craft-game {
+    grid-template: "side" auto "centre" minmax(22rem, 1fr) "inventory" auto / minmax(0, 1fr);
+  }
+  .craft-game .craft-title {
+    display: block;
+    order: 1;
+    width: 100%;
+  }
+  .craft-game .craft-title > :is(.eyebrow, .craft-game-meaning) {
+    display: none;
+  }
+  .craft-game .craft-title > h2 {
+    font-size: 1.375rem;
+  }
+  .craft-game .craft-tabletop {
+    width: auto;
+    height: 100%;
+  }
+  .craft-round {
+    gap: 0.625rem;
+    max-height: 40dvh;
+    padding: 0.75rem 4.5rem 0.75rem 0.875rem; /* clear of the Pomodoro button */
+  }
+  .craft-score dd {
+    font-size: 1.25rem;
+  }
+  .craft-past {
+    display: none;
+  }
   .craft-recent > .craft-small {
     display: none;
   }
@@ -889,7 +1059,7 @@
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .craft-inventory {
+  :is(.craft-inventory, .craft-round) {
     background: var(--surface);
   }
 }

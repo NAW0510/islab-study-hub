@@ -8,7 +8,7 @@
 
 import { isOperator, isSymbol } from "./catalog";
 import { FORMULA_CONFIG as C } from "./config";
-import { ACCENTS, cleanText, isLeaf, MATRIX_ENVS, slotsOf, type AccentName, type FenceMark, type FNode, type MatrixEnv, type StoredNode, type StoredRow } from "./tree";
+import { ACCENTS, cleanText, HOLE, isLeaf, MATRIX_ENVS, slotsOf, type AccentName, type FenceMark, type FNode, type MatrixEnv, type StoredNode, type StoredRow } from "./tree";
 
 type AnyNode = StoredNode | FNode;
 type AnyRow = readonly AnyNode[];
@@ -52,7 +52,7 @@ export function toLatex(row: AnyRow, { tags = false }: { tags?: boolean } = {}):
   const one = (n: AnyNode): string => {
     switch (n.t) {
       case "sym":
-        return n.v;
+        return tags && n.v === HOLE ? "\\htmlClass{fx-empty}{\\square}" : n.v;
       case "text":
         return `\\text{${cleanText(n.v)}}`;
       case "script": {

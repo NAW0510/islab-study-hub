@@ -49,6 +49,9 @@ export type Edit = { root: Row; caret: Caret };
 
 export const ROOT: SlotRef = { node: null, slot: "root" };
 
+/** Stands where "Susun ulang" took a block out (round.ts): looks like an empty slot, and is a block of its own. */
+export const HOLE = "\\square";
+
 // ------------------------------------------------------------------ ids
 
 let counter = 0;
@@ -492,7 +495,9 @@ export function backspace(root: Row, caret: Caret): Edit {
 const STOPS = new Set(["+", "-", "=", "<", ">", ",", ";", ":", "\\pm", "\\mp", "\\leq", "\\geq", "\\neq", "\\approx", "\\sim", "\\to", "\\Rightarrow", "\\iff", "\\mid"]);
 
 const TYPED: Record<string, string> = { "*": "\\cdot", "%": "\\%", "×": "\\times", "÷": "\\div", "·": "\\cdot", "−": "-", "∞": "\\infty", "≤": "\\leq", "≥": "\\geq", "≠": "\\neq" };
-const OPENERS: Record<string, [FenceMark, FenceMark]> = { "(": ["(", ")"], "[": ["[", "]"], "{": ["\\{", "\\}"] };
+/** The symbol a key stands for: "*" is ⋅. */
+export const typedSymbol = (ch: string): string => TYPED[ch] ?? ch;
+export const OPENERS: Record<string, [FenceMark, FenceMark]> = { "(": ["(", ")"], "[": ["[", "]"], "{": ["\\{", "\\}"] };
 
 /** One typed character, or null when the board has no use for it. */
 export function type(root: Row, caret: Caret, ch: string): Edit | null {

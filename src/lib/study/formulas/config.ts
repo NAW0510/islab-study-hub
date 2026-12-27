@@ -39,8 +39,27 @@ export const FORMULA_CONFIG = {
     MIDDLE: 0.42,
   },
 
+  /** "Susun ulang": one formula taken apart and put together again. */
+  play: {
+    /** Mudah: at most this many blocks are taken out of the skeleton. */
+    HOLES: 10,
+    /** Blocks on the table that are not in the formula. */
+    DECOYS: { mudah: 3, sulit: 4 },
+    /** The table holds at most 5 × 5 different blocks (equal ones lie on one pile). */
+    CELLS: 25,
+    /** Sulit: a hint shows the whole formula for this long (s). */
+    PEEK: 3,
+    /** Which formula next, and what needs repeating: the last rounds that count, and what giving up weighs in mistakes. */
+    RECENT: 5,
+    GIVEN_UP: 5,
+    /** A last round with this many mistakes and hints together asks for another one. */
+    REPEAT_FROM: 3,
+    /** The longest round the database keeps (s). */
+    SECONDS_MAX: 7200,
+  },
+
   /** The little "tok" of a placed block (Web Audio, no file). */
-  sound: { GAIN: 0.05, PLACE_HZ: 190, TAKE_HZ: 260, REFUSE_HZ: 110, SECONDS: 0.07 },
+  sound: { GAIN: 0.05, PLACE_HZ: 190, TAKE_HZ: 260, REFUSE_HZ: 110, SECONDS: 0.07, DONE_HZ: [392, 523, 659], DONE_STEP: 0.1 },
 
   /** A draft is written this long after the last change (ms). */
   DRAFT_DELAY: 400,
@@ -123,6 +142,6 @@ export const TABLE_CONFIG = {
     RESUME_COVER: 0.35,
   },
   close: { CONTENT_TIME: 0.35, MORPH_AT: 0.2, MORPH_TIME: 0.6, FLY_AT: 0.7, FLY_TIME: 0.7, CLEAR_AT: 0.95, END: 1.45 },
-  holo: { BEAM: 0.2, SPARKS: 48 },
-  ui: { PANEL: 400, LEFT: 240, WIDE: 960 },
+  holo: { BEAM: 0.2, SPARKS: 48, /** How long the sparks celebrate a finished round (s). */ CHEER: 1.6 },
+  ui: { PANEL: 400, LEFT: 240, WIDE: 960, /** The page's widest content (90rem). */ PAGE: 1440 },
 } as const;
