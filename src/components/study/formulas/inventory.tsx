@@ -76,6 +76,17 @@ export function Inventory({
         )}
       </div>
 
+      <div className="craft-recent">
+        <p className="craft-small" id="craft-recent">
+          Terakhir dipakai
+        </p>
+        <div className="craft-hotbar" role="group" aria-labelledby="craft-recent">
+          {Array.from({ length: HOTBAR }, (_, i) =>
+            used[i] ? <BlockSlot key={used[i].id} block={used[i]} press={carrying.press} lift={carrying.lift} away={isAway(carrying, used[i].id)} /> : <span key={`kosong-${i}`} className="craft-slot" aria-hidden="true" />,
+          )}
+        </div>
+      </div>
+
       <div className="craft-tabs" role="tablist" aria-label="Kelompok simbol">
         {TABS.map((t, i) => (
           <button
@@ -107,11 +118,6 @@ export function Inventory({
         )}
       </div>
 
-      <div className="craft-hotbar" role="group" aria-label="Terakhir dipakai">
-        {Array.from({ length: HOTBAR }, (_, i) =>
-          used[i] ? <BlockSlot key={used[i].id} block={used[i]} press={carrying.press} lift={carrying.lift} away={isAway(carrying, used[i].id)} /> : <span key={`kosong-${i}`} className="craft-slot" aria-hidden="true" />,
-        )}
-      </div>
       {returning && <p className="craft-bin">{carry?.source.from === "hasil" ? "Lepas di sini untuk membatalkan rakitan" : "Lepas di sini untuk membuang"}</p>}
     </section>
   );

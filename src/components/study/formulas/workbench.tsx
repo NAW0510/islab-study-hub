@@ -1,9 +1,8 @@
 "use client";
 
 import "./craft.css";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { BookOpen, ClipboardPaste, CornerLeftUp, Redo2, Trash2, Undo2, Volume2, VolumeX, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, BookOpen, ClipboardPaste, CornerLeftUp, Eraser, Redo2, Trash2, Undo2, Volume2, VolumeX } from "lucide-react";
 import {
   addScript, clearBoard, clearGrid, dropLabel, eraseForward, eraseOnBoard, fromDraft, insertTree, isEmptyBench, leaveOnBoard, loadRecipe, moveOnBoard, newBench, pick, place, putAtCaret, redo, remember,
   resizeMatrix, resultOf, selectParent, setCaret, setMatrixEnv, setMatrixSize, setMode, setText, toDraft, typeInCell, typeOnBoard, undo, wrapWith,
@@ -12,15 +11,19 @@ import {
 import type { TabId } from "@/lib/study/formulas/catalog";
 import { FORMULA_CONFIG } from "@/lib/study/formulas/config";
 import { toLatex } from "@/lib/study/formulas/latex";
+import { quadTransform } from "@/lib/study/formulas/quad";
+import { cellsOnTop } from "@/lib/study/formulas/sheets";
 import { countEmpty, find, untag, type StoredRow } from "@/lib/study/formulas/tree";
 import type { StudyFormula, VocabDomain } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useToast } from "../../toast";
 import { BlockFace } from "./blocks";
-import { CraftGrid } from "./craft-grid";
+import { cellsOf, CraftGrid } from "./craft-grid";
 import { FormulaBoard, type BoardHandle } from "./formula-board";
 import { Inventory } from "./inventory";
 import { setSound, soundOn, tok } from "./sound";
 import { PasteLatex, RecipeBook, SaveFormula } from "./table-dialogs";
+import type { TableScene } from "./table-scene";
 import { Tex } from "./tex";
 import { useCarry } from "./use-carry";
 
@@ -43,10 +46,13 @@ function writeJson(key: string, value: unknown) {
   }
 }
 
-/** Quick structures around the block at hand. */
-const WRAPS: { label: string; tex: string; make: StoredRow }[] = [
-  { label: "Pecahan", tex: "\\tfrac{\\square}{\\square}", make: [{ t: "frac", kind: "frac", num: [], den: [] }] },
-  { label: "Akar", tex: "\\sqrt{\\square}", make: [{ t: "root", body: [] }] },
+/** What a key press is, from React or from the window. */
+type Press = Pick<globalThis.KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "preventDefault"> & { target: EventTarget | null };
+
+/** Quick structures around the block at hand; the first ones carry their name where there is room. */
+const WRAPS: { label: string; tex: string; named?: "roomy"; make: StoredRow }[] = [
+  { label: "Pecahan", tex: "\\tfrac{\\square}{\\square}", named: "roomy", make: [{ t: "frac", kind: "frac", num: [], den: [] }] },
+  { label: "Akar", tex: "\\sqrt{\\square}", named: "roomy", make: [{ t: "root", body: [] }] },
   { label: "Kurung", tex: "(\\square)", make: [{ t: "fence", l: "(", r: ")", body: [] }] },
   { label: "Topi", tex: "\\hat{\\square}", make: [{ t: "accent", a: "hat", body: [] }] },
   { label: "Garis atas", tex: "\\overline{\\square}", make: [{ t: "accent", a: "overline", body: [] }] },
@@ -55,20 +61,29 @@ const WRAPS: { label: string; tex: string; make: StoredRow }[] = [
 ];
 
 /**
- * The crafting table (spec: docs/SPEC_RUMUS.md §2, §4): a sheet for the
- * formula, a grid where place is meaning, and an inventory of every symbol.
- * It covers the page but not the Pomodoro button or the toasts. What is on it
- * is kept as a draft in this browser until it is saved or cleared.
+ * Crafting (spec: docs/SPEC_RUMUS.md §2, §4), inside the Rumus book: a board
+ * for the formula floating over the 3D table, the table's top as the grid
+ * where place is meaning, and every symbol in a panel. What is on it is kept
+ * as a draft in this browser until it is saved or cleared.
+ *
+ * The scene (table-scene.ts) turns its camera so the table's top fills the
+ * box this layout keeps for it, and lays the cells on the wood. Without a
+ * scene the top is drawn flat and the cells are laid on it here.
  */
 export default function Workbench({
+  scene,
   formula,
   domains,
+  leaving,
   onSaved,
   onClose,
 }: {
+  scene: TableScene | null;
   /** Being edited; absent for a new one. */
   formula?: StudyFormula;
   domains: readonly VocabDomain[];
+  /** On its way out: fading, and out of reach. */
+  leaving: boolean;
   onSaved: (formula: StudyFormula) => void;
   onClose: () => void;
 }) {
@@ -92,6 +107,9 @@ export default function Workbench({
   const ghost = useRef<HTMLDivElement>(null);
   const board = useRef<BoardHandle>(null);
   const search = useRef<HTMLInputElement>(null);
+  const tableTop = useRef<HTMLDivElement>(null);
+  const boardBox = useRef<HTMLDivElement>(null);
+  const cells = useRef<HTMLDivElement>(null);
   const saved = useRef(false);
 
   const noise = useCallback((kind: "take" | "place" | "refuse") => sound && tok(kind), [sound]);
@@ -147,15 +165,36 @@ export default function Workbench({
     if (dialog === null) board.current?.focus();
   }, [dialog]);
 
-  // The page behind stays put, and focus starts on the sheet: typing works at once.
+  // The table under the layout: its top in the box kept for it, the cells on the wood.
+  const { rows, columns } = cellsOf(bench);
+  const lay = useCallback(() => {
+    const top = tableTop.current?.getBoundingClientRect();
+    const above = boardBox.current?.getBoundingClientRect();
+    const el = cells.current;
+    if (!top || !above || !el) return;
+    if (scene) return scene.setCraftLayout(top, above);
+    const on = cellsOnTop(rows, columns);
+    const l = top.left + on.left * top.width;
+    const t = top.top + on.top * top.height;
+    const r = l + on.width * top.width;
+    const b = t + on.height * top.height;
+    el.style.transform = quadTransform(el.offsetWidth, el.offsetHeight, [[l, t], [r, t], [r, b], [l, b]]) ?? "";
+    el.style.visibility = "visible";
+  }, [scene, rows, columns]);
+  useLayoutEffect(() => {
+    lay();
+    const observer = new ResizeObserver(lay);
+    if (tableTop.current) observer.observe(tableTop.current);
+    if (boardBox.current) observer.observe(boardBox.current);
+    return () => observer.disconnect();
+  }, [lay]);
+  useLayoutEffect(() => scene?.setCells(cells.current, rows, columns), [scene, rows, columns]);
+  useEffect(() => () => scene?.setCells(null, 3, 3), [scene]);
+
+  // Leaving hands the keyboard back to where it came from.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    const { overflow } = document.body.style;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = overflow;
-      before?.focus?.({ preventScroll: true });
-    };
+    return () => before?.focus?.({ preventScroll: true });
   }, []);
 
   const startOver = () => {
@@ -175,7 +214,7 @@ export default function Workbench({
     setDialog("simpan");
   };
 
-  const boardKey = (e: KeyboardEvent<HTMLDivElement>) => {
+  const boardKey = (e: Press) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const moves = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end" } as const;
     if (e.key in moves) {
@@ -200,11 +239,10 @@ export default function Workbench({
     }
   };
 
-  const tableKey = (e: KeyboardEvent<HTMLDivElement>) => {
+  const tableKey = (e: Press) => {
     const field = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     if (e.key === "Escape") {
       e.preventDefault();
-      e.stopPropagation();
       if (carry) carrying.cancel();
       else if (field && query) {
         setQuery("");
@@ -218,22 +256,20 @@ export default function Workbench({
       setBench(e.key.toLowerCase() === "y" || e.shiftKey ? redo(bench) : undo(bench));
       return;
     }
-    // Nothing in particular has the focus (a click on bare wood): typing still goes to the sheet.
-    if (e.target === root.current && (e.key.length === 1 || /^(Backspace|Delete|Arrow)/.test(e.key))) {
+    // Nothing in particular has the focus (a click beside everything): typing still goes to the board.
+    if ((e.target === root.current || e.target === document.body) && (e.key.length === 1 || /^(Backspace|Delete|Arrow)/.test(e.key))) {
       board.current?.focus();
       boardKey(e);
-      return;
-    }
-    // Tab stays on the table; the Pomodoro button and the browser are a click away.
-    if (e.key === "Tab" && root.current) {
-      const all = [...root.current.querySelectorAll<HTMLElement>("button:not(:disabled), input, select, [tabindex='0']")].filter((el) => el.tabIndex >= 0 && el.offsetParent !== null);
-      const edge = e.shiftKey ? all[0] : all.at(-1);
-      if (document.activeElement === edge) {
-        e.preventDefault();
-        (e.shiftKey ? all.at(-1) : all[0])?.focus();
-      }
     }
   };
+  // The focus falls to the page when what had it goes away (a button that turns off).
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.target === document.body && dialog === null && !leaving) tableKey(e);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const selected = bench.selected ? find(bench.board, bench.selected) : null;
   const tree = useMemo(() => untag(bench.board), [bench.board]);
@@ -245,25 +281,44 @@ export default function Workbench({
     : (bench.note?.text ??
       (bench.grid.mode === "matriks" ? "Setiap petak adalah satu sel matriks." : "Balok di tengah adalah dasarnya, petak di sekitarnya menentukan artinya."));
 
-  return createPortal(
+  return (
     <div
       ref={root}
       tabIndex={-1}
       className="craft"
-      role="dialog"
-      aria-modal="true"
+      role="group"
       aria-label={formula ? `Meja rakit: ${formula.name}` : "Meja rakit"}
+      inert={leaving}
+      data-leaving={leaving || undefined}
       data-carrying={carry ? (dragging ? "drag" : "click") : undefined}
       onKeyDown={tableKey}
+      onScroll={lay}
     >
-      <header className="craft-head">
-        <h2 className="craft-title">{formula ? formula.name : "Meja rakit"}</h2>
-        <div className="craft-head-tools">
-          <HeadButton label="Resep" icon={<BookOpen className="size-4" />} onClick={() => setDialog("resep")} />
-          <HeadButton label="Tempel LaTeX" icon={<ClipboardPaste className="size-4" />} onClick={() => setDialog("tempel")} />
+      <header className="craft-side">
+        <button type="button" className="btn btn-ghost btn-sm -ml-2" onClick={onClose}>
+          <ArrowLeft className="size-4" aria-hidden="true" /> <span className="craft-wide">Kembali ke koleksi</span>
+          <span className="craft-narrow">Koleksi</span>
+        </button>
+        <div className="craft-title">
+          <p className="eyebrow mt-3">Meja rakit</p>
+          <h2 className="display text-[clamp(1.75rem,1.3rem+1.6vw,2.5rem)] leading-tight break-words">{formula ? formula.name : "Rumus baru"}</h2>
+          <p className="mt-2 text-sm text-text-2">Seret simbol ke meja, lalu taruh hasilnya di papan.</p>
+        </div>
+        <div className="craft-actions">
+          <button type="button" className="btn btn-primary btn-sm" onClick={save}>
+            <span>
+              Simpan<span className="craft-wide"> ke buku</span>
+            </span>
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDialog("resep")}>
+            <BookOpen className="size-4" aria-hidden="true" /> Resep
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDialog("tempel")} aria-label="Tempel LaTeX">
+            <ClipboardPaste className="size-4" aria-hidden="true" /> <span className="craft-wide">Tempel LaTeX</span>
+          </button>
           <button
             type="button"
-            className="craft-tool craft-tool-icon"
+            className="btn btn-secondary btn-sm"
             aria-pressed={sound}
             aria-label={sound ? "Matikan bunyi" : "Nyalakan bunyi"}
             title={sound ? "Bunyi nyala" : "Bunyi mati"}
@@ -274,78 +329,37 @@ export default function Workbench({
           >
             {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
           </button>
-          <button type="button" className="craft-save" onClick={save}>
-            Simpan
-          </button>
-          <button type="button" className="craft-tool craft-tool-icon" aria-label="Tutup meja rakit" title="Tutup (Esc)" onClick={onClose}>
-            <X className="size-4" />
-          </button>
         </div>
+        {restored && !isEmptyBench(bench) && (
+          <p className="craft-restored">
+            Draf terakhirmu dipulihkan.{" "}
+            <button type="button" onClick={startOver}>
+              {formula ? "Kembali ke versi tersimpan" : "Mulai kosong"}
+            </button>
+          </p>
+        )}
       </header>
 
-      <div className="craft-body">
-        <section className="craft-top" aria-label="Papan rumus">
-          <div className="craft-strip" role="toolbar" aria-label="Alat rumus">
-            <span className="craft-strip-group">
-              <ToolButton label="Pangkat" tex="x^{\square}" onClick={() => (change((b) => addScript(b, "sup")), board.current?.focus())} />
-              <ToolButton label="Indeks" tex="x_{\square}" onClick={() => (change((b) => addScript(b, "sub")), board.current?.focus())} />
-              {WRAPS.map((w) => (
-                <ToolButton key={w.label} label={w.label} tex={w.tex} onClick={() => (change((b) => wrapWith(b, w.make)), board.current?.focus())} />
-              ))}
-            </span>
-            {selected && (
-              <span className="craft-strip-group craft-strip-selected">
-                {selected.node.t === "text" && (
-                  <input
-                    key={selected.node.id}
-                    className="craft-text-field"
-                    aria-label="Isi teks"
-                    maxLength={FORMULA_CONFIG.TEXT_MAX}
-                    defaultValue={selected.node.v}
-                    autoFocus
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setBench(setText(bench, selected.node.id, e.target.value))}
-                    onKeyDown={(e) => e.key === "Enter" && board.current?.focus()}
-                  />
-                )}
-                {selected.node.t === "matrix" && (
-                  <>
-                    <button type="button" className="craft-tool" onClick={() => change((b) => resizeMatrix(b, selected.node.id, 1, 0))}>
-                      + baris
-                    </button>
-                    <button type="button" className="craft-tool" onClick={() => change((b) => resizeMatrix(b, selected.node.id, -1, 0))}>
-                      − baris
-                    </button>
-                    <button type="button" className="craft-tool" onClick={() => change((b) => resizeMatrix(b, selected.node.id, 0, 1))}>
-                      + kolom
-                    </button>
-                    <button type="button" className="craft-tool" onClick={() => change((b) => resizeMatrix(b, selected.node.id, 0, -1))}>
-                      − kolom
-                    </button>
-                  </>
-                )}
-                {selected.at.node && (
-                  <button type="button" className="craft-tool" onClick={() => setBench(selectParent(bench))}>
-                    <CornerLeftUp className="size-3.5" aria-hidden="true" /> Pilih luarnya
-                  </button>
-                )}
-                <button type="button" className="craft-tool" onClick={() => change(eraseOnBoard)}>
-                  <Trash2 className="size-3.5" aria-hidden="true" /> Hapus
-                </button>
-              </span>
-            )}
-            <span className="craft-strip-group craft-strip-end">
-              <button type="button" className="craft-tool craft-tool-icon" aria-label="Urungkan" title="Urungkan (Ctrl+Z)" disabled={bench.past.length === 0} onClick={() => setBench(undo(bench))}>
-                <Undo2 className="size-4" />
-              </button>
-              <button type="button" className="craft-tool craft-tool-icon" aria-label="Ulangi" title="Ulangi (Ctrl+Y)" disabled={bench.future.length === 0} onClick={() => setBench(redo(bench))}>
-                <Redo2 className="size-4" />
-              </button>
-              <button type="button" className="craft-tool" disabled={bench.board.length === 0} onClick={() => change(clearBoard)}>
-                Bersihkan
-              </button>
-            </span>
-          </div>
+      <div className="craft-centre">
+        <div className="craft-strip no-scrollbar" role="toolbar" aria-label="Alat rumus">
+          <ToolButton label="Pangkat" named tex="x^{\square}" onClick={() => (change((b) => addScript(b, "sup")), board.current?.focus())} />
+          <ToolButton label="Indeks" named tex="x_{\square}" onClick={() => (change((b) => addScript(b, "sub")), board.current?.focus())} />
+          {WRAPS.map((w) => (
+            <ToolButton key={w.label} label={w.label} named={w.named} tex={w.tex} onClick={() => (change((b) => wrapWith(b, w.make)), board.current?.focus())} />
+          ))}
+          <span className="craft-strip-gap" />
+          <button type="button" className="craft-tool craft-tool-icon" aria-label="Urungkan" title="Urungkan (Ctrl+Z)" disabled={bench.past.length === 0} onClick={() => setBench(undo(bench))}>
+            <Undo2 className="size-4" />
+          </button>
+          <button type="button" className="craft-tool craft-tool-icon" aria-label="Ulangi" title="Ulangi (Ctrl+Y)" disabled={bench.future.length === 0} onClick={() => setBench(redo(bench))}>
+            <Redo2 className="size-4" />
+          </button>
+          <button type="button" className="craft-tool craft-tool-icon" aria-label="Bersihkan papan" title="Bersihkan papan" disabled={bench.board.length === 0} onClick={() => change(clearBoard)}>
+            <Eraser className="size-4" />
+          </button>
+        </div>
+
+        <section ref={boardBox} className="craft-board" aria-label="Papan rumus">
           <FormulaBoard
             ref={board}
             bench={bench}
@@ -363,59 +377,94 @@ export default function Workbench({
             onKeyDown={boardKey}
             onEnter={() => carrying.putDown({ to: "papan", drop: { kind: "caret", caret: bench.caret } })}
           />
-          {restored && !isEmptyBench(bench) && (
-            <p className="craft-restored">
-              Draf terakhirmu dipulihkan.{" "}
-              <button type="button" onClick={startOver}>
-                {formula ? "Kembali ke versi tersimpan" : "Mulai kosong"}
+          {selected && !carry && (
+            <div className="craft-selected" role="toolbar" aria-label="Alat balok terpilih">
+              {selected.node.t === "text" && (
+                <input
+                  key={selected.node.id}
+                  className="craft-text-field"
+                  aria-label="Isi teks"
+                  maxLength={FORMULA_CONFIG.TEXT_MAX}
+                  defaultValue={selected.node.v}
+                  autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => setBench(setText(bench, selected.node.id, e.target.value))}
+                  onKeyDown={(e) => e.key === "Enter" && board.current?.focus()}
+                />
+              )}
+              {selected.node.t === "matrix" && (
+                <>
+                  <button type="button" className="craft-tool" onClick={() => change((b) => resizeMatrix(b, selected.node.id, 1, 0))}>
+                    + baris
+                  </button>
+                  <button type="button" className="craft-tool" onClick={() => change((b) => resizeMatrix(b, selected.node.id, -1, 0))}>
+                    − baris
+                  </button>
+                  <button type="button" className="craft-tool" onClick={() => change((b) => resizeMatrix(b, selected.node.id, 0, 1))}>
+                    + kolom
+                  </button>
+                  <button type="button" className="craft-tool" onClick={() => change((b) => resizeMatrix(b, selected.node.id, 0, -1))}>
+                    − kolom
+                  </button>
+                </>
+              )}
+              {selected.at.node && (
+                <button type="button" className="craft-tool" onClick={() => setBench(selectParent(bench))}>
+                  <CornerLeftUp className="size-3.5" aria-hidden="true" /> Pilih luarnya
+                </button>
+              )}
+              <button type="button" className="craft-tool" onClick={() => change(eraseOnBoard)}>
+                <Trash2 className="size-3.5" aria-hidden="true" /> Hapus
               </button>
-            </p>
+            </div>
           )}
         </section>
 
-        <div className="craft-left">
-          <CraftGrid
-            bench={bench}
-            carrying={carrying}
-            onMode={(mode) => change((b) => setMode(b, mode))}
-            onSize={(r, c) => change((b) => setMatrixSize(b, r, c))}
-            onEnv={(env) => change((b) => setMatrixEnv(b, env))}
-            onKey={(i, k) => change((b) => typeInCell(b, i, k))}
-            onTake={() => {
-              change((b) => putAtCaret(b, { from: "hasil" }));
-              board.current?.focus();
-            }}
-            onClear={() => change(clearGrid)}
-          />
-          <p className="craft-status" role="status" data-tone={!carry && bench.note?.tone === "refuse" ? "refuse" : undefined} key={bench.note?.n}>
-            {status}
-            {carry && !dragging && (
-              <button type="button" className="craft-tool" onClick={carrying.cancel}>
-                Batal
-              </button>
-            )}
-          </p>
-        </div>
+        <p className="craft-status" role="status" data-tone={!carry && bench.note?.tone === "refuse" ? "refuse" : undefined} key={bench.note?.n}>
+          <span>{status}</span>
+          {carry && !dragging && (
+            <button type="button" className="craft-tool" onClick={carrying.cancel}>
+              Batal
+            </button>
+          )}
+        </p>
 
-        <Inventory
-          tab={tab}
-          query={query}
-          hotbar={hotbar}
+        <CraftGrid
+          bench={bench}
           carrying={carrying}
-          searchRef={search}
-          onTab={(t) => {
-            setTab(t);
-            setQuery("");
-          }}
-          onQuery={setQuery}
-          onQuick={(id) => {
-            const source: Source = { from: "inventaris", id };
-            after(putAtCaret(bench, source), source);
-            setQuery("");
+          flat={scene === null}
+          topRef={tableTop}
+          cellsRef={cells}
+          onMode={(mode) => change((b) => setMode(b, mode))}
+          onSize={(r, c) => change((b) => setMatrixSize(b, r, c))}
+          onEnv={(env) => change((b) => setMatrixEnv(b, env))}
+          onKey={(i, k) => change((b) => typeInCell(b, i, k))}
+          onTake={() => {
+            change((b) => putAtCaret(b, { from: "hasil" }));
             board.current?.focus();
           }}
+          onClear={() => change(clearGrid)}
         />
       </div>
+
+      <Inventory
+        tab={tab}
+        query={query}
+        hotbar={hotbar}
+        carrying={carrying}
+        searchRef={search}
+        onTab={(t) => {
+          setTab(t);
+          setQuery("");
+        }}
+        onQuery={setQuery}
+        onQuick={(id) => {
+          const source: Source = { from: "inventaris", id };
+          after(putAtCaret(bench, source), source);
+          setQuery("");
+          board.current?.focus();
+        }}
+      />
 
       <div ref={ghost} className="craft-ghost" data-small={carrying.over?.to === "papan" || undefined} aria-hidden="true">
         {carry && <BlockFace row={carry.row} className="craft-block-ghost" />}
@@ -454,23 +503,14 @@ export default function Workbench({
           }}
         />
       )}
-    </div>,
-    document.body,
+    </div>
   );
 }
 
-function HeadButton({ label, icon, onClick }: { label: string; icon: ReactNode; onClick: () => void }) {
+function ToolButton({ label, tex, named = false, onClick }: { label: string; tex: string; named?: boolean | "roomy"; onClick: () => void }) {
   return (
-    <button type="button" className="craft-tool" onClick={onClick}>
-      {icon} <span className="craft-tool-label">{label}</span>
-    </button>
-  );
-}
-
-function ToolButton({ label, tex, onClick }: { label: string; tex: string; onClick: () => void }) {
-  return (
-    <button type="button" className="craft-tool craft-tool-tex" aria-label={label} onClick={onClick}>
-      <Tex latex={tex} /> <span>{label}</span>
+    <button type="button" className={cn("craft-tool craft-tool-tex", !named && "craft-tool-icon")} aria-label={label} title={label} onClick={onClick}>
+      <Tex latex={tex} /> {named && <span data-roomy={named === "roomy" || undefined}>{label}</span>}
     </button>
   );
 }

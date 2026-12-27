@@ -6,7 +6,7 @@ import type { Row, StoredRow } from "@/lib/study/formulas/tree";
 import { cn } from "@/lib/utils";
 import { FitTex } from "./tex";
 
-/** A block as it looks everywhere on the table: a little cube, its top in the colour of its kind. */
+/** A block, in the colour of its kind: a pane of glass, and a pixel block once it lies on the table (craft.css). */
 export function BlockFace({ row, className }: { row: Row | StoredRow; className?: string }) {
   const only = row.length === 1 ? row[0] : null;
   return (

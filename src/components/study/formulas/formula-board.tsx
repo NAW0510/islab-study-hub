@@ -265,7 +265,7 @@ export function FormulaBoard({
       </p>
       {bench.board.length === 0 ? (
         <p className="craft-paper-hint" aria-hidden="true">
-          {carry ? "Lepas di sini" : "Seret balok atau hasil rakitan ke sini, klik dua kali sebuah balok, atau langsung mengetik"}
+          {carry ? "Lepas di sini" : "Seret balok atau hasil rakitan ke sini, atau langsung mengetik"}
           {focused && !carry && <span className="craft-caret craft-caret-inline" />}
         </p>
       ) : (

@@ -1,6 +1,6 @@
 # Spesifikasi: buku Rumus
 
-Status: sedang dikerjakan di cabang `feat/rumus` (mulai 27 Des 2026): data, mesin rumus, meja rakit, dan halaman Daftar (`/studi/rumus`) sudah jadi; buku di Perpustakaan dan Susun ulang belum. Migrasi `20261227120000_study_formulas.sql` baru ada di stack lokal; penerapan ke remote menunggu konfirmasi Ngurah.
+Status: sedang dikerjakan di cabang `feat/rumus` (mulai 27 Des 2026): data, mesin rumus, buku di Perpustakaan (koleksi dan meja rakit), dan halaman Daftar (`/studi/rumus`) sudah jadi; Susun ulang (§5) belum. Migrasi `20261227120000_study_formulas.sql` baru ada di stack lokal; penerapan ke remote menunggu konfirmasi Ngurah.
 
 ## 0. Ringkasan
 
@@ -10,8 +10,8 @@ Keputusan Ngurah (27 Des 2026):
 
 | Hal | Keputusan |
 |---|---|
-| Isi buku | Koleksi rumus melayang di atas buku yang terbuka; tombol "Rakit rumus" membuka meja rakit selebar layar |
-| Gaya meja | Seperti crafting table Minecraft: papan kayu piksel, petak 3×3 cekung, panah, slot hasil, inventaris berpetak, baris 9 slot |
+| Isi buku | Bukunya sendiri berubah menjadi meja crafting 3D; koleksi rumus melayang di atasnya sebagai hologram, seperti buku Bahasa |
+| Gaya | Hanya mejanya (dan balok yang sudah ditaruh di atasnya) yang bergaya Minecraft. Papan rumus, simbol, dan tombol bergaya hologram. Meja kayu selebar layar yang pertama tidak dipakai |
 | Mode main | "Susun ulang" dari rumus yang sudah disimpan |
 | Pengelompokan | Domain Istilah Teknis yang sama, dipilih sendiri |
 
@@ -70,3 +70,33 @@ Balok di tengah adalah dasarnya.
 - `study_formula_plays`: satu ronde "Susun ulang" (`mode`, `solved`, `seconds`, `mistakes`, `hints`); hanya `select`, `insert`, `delete`.
 - Tabel belum ada di database: halaman membaca kosong (`missing`), Ruang Studi tetap jalan.
 - Uji: `supabase/tests/formulas.test.sql`.
+
+## 4. Tampilan (`src/components/study/formulas/`)
+
+| Alamat | Isi |
+|---|---|
+| `/studi?buku=rumus` | Koleksi: lembar kaca berwarna bidangnya, terbaru di depan, paling banyak 8 terlihat; diputar dengan seret, roda, ← →, atau tombol |
+| `…&rumus=<id>` | Panel satu rumus: penjelasan, arti simbol, istilah sebidang, Ubah, Salin LaTeX, Hapus |
+| `…&rakit=baru`, `…&rakit=<id>` | Merakit rumus baru, atau mengubah yang ada |
+| `/studi/rumus` | Daftar dengan pencarian; "Rakit rumus" dan "Ubah" menuju meja di buku |
+
+- **Membuka** (± 3 detik, dilewati dengan klik atau tombol apa pun): lembar lepas dari rak → sampulnya pecah menjadi piksel → tumbuh menjadi meja → berkas cahaya → rumus. Menutup memutarnya terbalik.
+- **Merakit**: kamera menunduk sampai permukaan meja mengisi kotak yang disediakan tata letak; permukaan itu petak rakitnya. Simbol berupa kaca dan memadat menjadi balok piksel saat ditaruh. Hasil di kanan meja, papan di atasnya, simbol di panel kanan (di ponsel: panel bawah).
+- **Setelah disimpan**, lembarnya terbang ke koleksi dan terpilih. Esc atau tombol Kembali: merakit → koleksi → rak. Isi meja tersimpan sebagai draf di browser.
+- **Tanpa WebGL2 atau dengan reduced motion**: isi dan fungsi yang sama; koleksi menjadi petak biasa dan mejanya digambar datar dari atas.
+
+| Berkas | Isi |
+|---|---|
+| `formulas-book.tsx` | Buku: alamat, koleksi, panel, dan meja rakit |
+| `table-scene.ts`, `table-textures.ts` | Adegan 3D dan tekstur piksel meja |
+| `formula-sheets.tsx` | Lembar koleksi |
+| `workbench.tsx`, `craft-grid.tsx`, `formula-board.tsx`, `inventory.tsx` | Merakit |
+| `../book/stage.ts` | Yang dipakai bersama ketiga buku: pose di rak, terbang, berkas cahaya, bayangan |
+
+Lembar dan petak tetap elemen DOM, ditempelkan ke tempatnya di adegan dengan `matrix3d` (`lib/study/formulas/quad.ts`), jadi tulisan tetap tajam dan seret, keyboard, dan pembaca layar bekerja seperti biasa. Papan selalu menghadap kamera karena letak pangkat, indeks, dan kursornya diukur dari huruf di layar.
+
+Data uji lokal: `node scripts/seed-local-formulas.mjs --reset` (`--banyak` untuk 60 rumus).
+
+## 5. Susun ulang (belum dibuat)
+
+Dimainkan di meja yang sama. Mudah: kerangka diberikan, isi slotnya. Sulit: hanya balok. Ada pengecoh; waktu, salah, dan petunjuk dicatat. Urutan: belum pernah → paling sering salah → paling lama. `a+b` dan `b+a` dianggap berbeda.

@@ -99,6 +99,8 @@ export function FormulasBook({
   const [turn, setTurn] = useState(0);
   const [saved, setSaved] = useState<StudyFormula | null>(null);
   const [Workbench, setWorkbench] = useState<typeof WorkbenchComponent | null>(null);
+  /** What is on the table; it stays a moment after leaving, to fade. */
+  const [bench, setBench] = useState<{ key: string; formula?: StudyFormula } | null>(null);
   const size = useSyncExternalStore(subscribeSize, readSize, () => "0x0");
   const dark = useSyncExternalStore(onSchemeChange, currentScheme, () => "light" as const) === "dark";
   /** The address entry that opened the table is ours, so closing it goes back instead of leaving a dead entry. */
@@ -108,11 +110,11 @@ export function FormulasBook({
 
   // ------------------------------------------------------------ the formulas
   // A formula just saved is here before the page has read it again.
+  const known = saved ? stored.find((x) => x.id === saved.id) : undefined;
+  if (saved && known && Date.parse(known.updated_at) >= Date.parse(saved.updated_at)) setSaved(null);
   const formulas = useMemo(() => {
     if (!saved) return stored;
-    const known = stored.find((x) => x.id === saved.id);
-    if (known && known.updated_at >= saved.updated_at) return stored;
-    return known ? stored.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...stored];
+    return stored.some((x) => x.id === saved.id) ? stored.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...stored];
   }, [stored, saved]);
   const index = useMemo(() => domainIndex(domains), [domains]);
   const fieldOf = useCallback(
@@ -149,13 +151,22 @@ export function FormulasBook({
   const rakit = missing || closing ? null : params.get("rakit");
   const changing = rakit && rakit !== "baru" ? formulas.find((x) => x.id === rakit) : undefined;
   const crafting = rakit !== null && (rakit === "baru" || changing !== undefined);
+  if (crafting && bench?.key !== rakit) setBench({ key: rakit, formula: changing });
+  useEffect(() => {
+    if (crafting || !bench) return;
+    const id = window.setTimeout(() => setBench(null), 300);
+    return () => window.clearTimeout(id);
+  }, [crafting, bench]);
   const picked = crafting || closing ? null : (formulas.find((x) => x.id === params.get("rumus")) ?? null);
 
   const free = width - (wide ? UI.LEFT + 24 + (picked ? UI.PANEL + 16 : 0) : 0);
   const columns = columnsFor(free, Math.max(1, height));
 
   const pick = useCallback((id: string | null) => go({ rumus: id }, "replace"), []);
-  const { remove, copy } = useFormulaActions(() => pick(null));
+  const { remove, copy } = useFormulaActions(() => {
+    setSaved(null);
+    pick(null);
+  });
   const nearBench = useCallback(() => {
     void loadWorkbench()
       .then((m) => setWorkbench(() => m.default))
@@ -432,11 +443,13 @@ export function FormulasBook({
         </section>
       )}
 
-      {crafting && Workbench && (
+      {bench && Workbench && mode !== "pending" && (mode === "dom" || scene) && (
         <Workbench
-          key={rakit}
-          formula={changing}
+          key={`meja-${bench.key}`} // the panel beside it is keyed by the same formula
+          scene={scene}
+          formula={bench.formula}
           domains={domains}
+          leaving={!crafting}
           onClose={leaveTable}
           onSaved={(x) => {
             setSaved(x);
@@ -444,8 +457,8 @@ export function FormulasBook({
             setTurn(0);
             pushed.current = false;
             go({ rakit: null, rumus: x.id }, "replace");
-            toast({ message: changing ? `“${x.name}” diperbarui.` : `“${x.name}” masuk ke buku Rumus.` });
-            if (!changing) sceneRef.current?.arrive(x.id);
+            toast({ message: bench.formula ? `“${x.name}” diperbarui.` : `“${x.name}” masuk ke buku Rumus.` });
+            if (!bench.formula) sceneRef.current?.arrive(x.id);
             router.refresh();
           }}
         />

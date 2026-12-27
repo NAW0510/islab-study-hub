@@ -84,17 +84,11 @@
   /* Ruang Studi › Bahasa: the atlas's hologram light (deep on paper, bright in the dark). */
   --holo: light-dark(#0a7ca6, #62d5f4);
   /*
-   * Ruang Studi › Rumus: the crafting table (components/study/formulas/craft.css).
-   * Wood, sunken cells and the ink on them; the blocks themselves are painted
-   * things and keep --paper / --paper-ink in both schemes.
+   * Ruang Studi › Rumus: a cell of the crafting table and the ink on wood and
+   * blocks (components/study/formulas/craft.css), the same in both schemes.
    */
-  --craft-wood: light-dark(#c79a62, #4d3825);
-  --craft-frame: light-dark(#7b5531, #291c12);
-  --craft-panel: light-dark(#ecd6b0, #3a2a1c);
-  --craft-cell: light-dark(#d9bb8c, #2a1e14);
-  --craft-ink: light-dark(#2c1c0e, #f4e8d3);
-  --craft-ink-soft: light-dark(#553b20, #cdb594);
-  --craft-refuse: light-dark(#8f1d14, #ffb0a6);
+  --craft-cell: #d9bb8c;
+  --craft-ink: #2c1c0e;
 
   /* Shape: the bigger the container, the bigger the radius */
   --r-control: 0.625rem;
