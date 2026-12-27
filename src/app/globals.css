@@ -2188,6 +2188,7 @@ html:has(dialog.mobile-menu[open]) {
   padding: 1rem;
   overflow: auto hidden;
   font-size: 1.125rem;
+  white-space: nowrap;
   background: var(--surface-2);
   border-radius: var(--r-control);
 }

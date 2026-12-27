@@ -1,12 +1,9 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Copy, Hammer, Pencil, Search, Trash2, X } from "lucide-react";
-import { deleteFormula, restoreFormula } from "@/lib/actions/formulas";
-import { callAction } from "@/lib/call-action";
 import { weekNumberFor } from "@/lib/report-template";
 import type { StudyFormula, VocabDomain } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
@@ -15,36 +12,30 @@ import { domainIndex } from "@/lib/vocab/format";
 import { ListItemMotion, ViewSwap } from "../../motion";
 import { NavSlot } from "../../shell/nav-slot";
 import { SlideGroup } from "../../slide-group";
-import { useToast } from "../../toast";
 import { EmptyState, PageHeader } from "../../ui";
 import { DomainChip } from "../../vocab/domain-chip";
-
-const loadWorkbench = () => import("./workbench");
-/** The crafting table, its symbols and KaTeX arrive when it opens (or when the pointer nears its button). */
-const Workbench = dynamic(loadWorkbench, { ssr: false });
+import { preloadLibraryWorld } from "../../vocab/library/world-preload";
+import { FormulaButtons, FormulaDetail, useFormulaActions, type TermRef } from "./formula-detail";
 
 /** The filter's value for formulas without a field. */
 const NO_FIELD = "tanpa";
 
 type Filters = { bidang?: string; q?: string };
-type TermRef = { id: string; term: string; domains: string[] };
 
-/** Opens or closes something in the address, so Back closes it. */
-function go(patch: Record<string, string | null>, how: "push" | "replace") {
+/** The crafting table stands in the book: making or changing a formula goes there. */
+const tableHref = (id: string) => `/studi?buku=rumus&rakit=${id}`;
+const toTable = { onPointerEnter: preloadLibraryWorld, onFocus: preloadLibraryWorld };
+
+/** Opens or closes a formula in the address, so Back closes it. */
+function show(id: string | null) {
   const url = new URL(window.location.href);
-  for (const [k, v] of Object.entries(patch)) {
-    if (v) url.searchParams.set(k, v);
-    else url.searchParams.delete(k);
-  }
-  if (how === "push") window.history.pushState(null, "", url);
+  if (id) url.searchParams.set("rumus", id);
+  else url.searchParams.delete("rumus");
+  if (id) window.history.pushState(null, "", url);
   else window.history.replaceState(null, "", url);
 }
 
-/**
- * Ruang Studi › Rumus: every formula, by field. "Rakit rumus" opens the
- * crafting table over the page (`?rakit=baru`, `?rakit=<id>` to change one);
- * a formula opens in a dialog (`?rumus=<id>`).
- */
+/** Ruang Studi › Rumus: every formula, by field; one opens in a dialog (`?rumus=<id>`). */
 export function FormulaBrowser({
   formulas,
   html,
@@ -63,14 +54,10 @@ export function FormulaBrowser({
   missing: boolean;
   initial: Filters;
 }) {
-  const router = useRouter();
-  const toast = useToast();
   const params = useSearchParams();
   const { filters: f, update } = useUrlFilters(initial);
-  const [, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
-  /** The address entry that opened the table is ours, so closing it can go back instead of leaving a dead entry. */
-  const pushed = useRef(false);
+  const { remove, copy } = useFormulaActions(() => show(null));
   const index = useMemo(() => domainIndex(domains), [domains]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -78,8 +65,6 @@ export function FormulaBrowser({
     return m;
   }, [formulas]);
 
-  const crafting = params.get("rakit");
-  const changing = crafting && crafting !== "baru" ? formulas.find((x) => x.id === crafting) : undefined;
   const opened = formulas.find((x) => x.id === params.get("rumus"));
 
   useEffect(() => {
@@ -106,17 +91,6 @@ export function FormulaBrowser({
     );
   }
 
-  const openTable = (id: string) => {
-    pushed.current = true;
-    go({ rakit: id, rumus: null }, "push");
-  };
-  const closeTable = () => {
-    if (pushed.current) {
-      pushed.current = false;
-      window.history.back();
-    } else go({ rakit: null }, "replace");
-  };
-
   const fields = domains.filter((d) => counts.has(d.id));
   const active = f.bidang === NO_FIELD || (f.bidang && index.has(f.bidang)) ? f.bidang : undefined;
   const thisWeek = weekNumberFor(programStart, todayISO());
@@ -129,33 +103,10 @@ export function FormulaBrowser({
     return words.every((w) => hay.includes(w));
   });
 
-  const remove = (x: StudyFormula) => {
-    go({ rumus: null }, "replace");
-    startTransition(async () => {
-      const result = await callAction(() => deleteFormula(x.id));
-      if (result?.error) return toast({ message: result.error });
-      router.refresh();
-      toast({
-        message: `“${x.name}” dihapus.`,
-        actionLabel: "Urungkan",
-        onAction: () =>
-          void callAction(() => restoreFormula(x.id)).then((r) => {
-            if (r?.error) toast({ message: r.error });
-            router.refresh();
-          }),
-      });
-    });
-  };
-  const copy = (x: StudyFormula) =>
-    void navigator.clipboard.writeText(x.latex).then(
-      () => toast({ message: "LaTeX disalin." }),
-      () => toast({ message: "Peramban menolak akses papan klip." }),
-    );
-
   const craftButton = (
-    <button type="button" className="btn btn-primary" onClick={() => openTable("baru")} onPointerEnter={() => void loadWorkbench()} onFocus={() => void loadWorkbench()}>
+    <Link href={tableHref("baru")} className="btn btn-primary" {...toTable}>
       <Hammer className="size-4" aria-hidden="true" /> Rakit rumus
-    </button>
+    </Link>
   );
 
   return (
@@ -223,7 +174,7 @@ export function FormulaBrowser({
                 <li className="card flex flex-col p-5">
                   <div className="flex items-start gap-3">
                     <h2 className="min-w-0 flex-1 font-display text-[1.0625rem] leading-snug font-semibold tracking-tight break-words">
-                      <button type="button" className="text-left hover:text-accent" onClick={() => go({ rumus: x.id }, "push")}>
+                      <button type="button" className="text-left hover:text-accent" onClick={() => show(x.id)}>
                         {x.name}
                       </button>
                     </h2>
@@ -240,9 +191,9 @@ export function FormulaBrowser({
                       <button type="button" className="icon-btn size-9" aria-label={`Salin LaTeX ${x.name}`} title="Salin LaTeX" onClick={() => copy(x)}>
                         <Copy className="size-4" />
                       </button>
-                      <button type="button" className="icon-btn size-9" aria-label={`Ubah ${x.name}`} title="Ubah" onPointerEnter={() => void loadWorkbench()} onClick={() => openTable(x.id)}>
+                      <Link href={tableHref(x.id)} className="icon-btn size-9" aria-label={`Ubah ${x.name}`} title="Ubah" {...toTable}>
                         <Pencil className="size-4" />
-                      </button>
+                      </Link>
                       <button type="button" className="icon-btn size-9" aria-label={`Hapus ${x.name}`} title="Hapus" onClick={() => remove(x)}>
                         <Trash2 className="size-4" />
                       </button>
@@ -255,31 +206,16 @@ export function FormulaBrowser({
         </ViewSwap>
       )}
 
-      {opened && !crafting && (
+      {opened && (
         <FormulaDialog
           key={opened.id}
           formula={opened}
           html={html}
           domain={opened.domain_id ? (index.get(opened.domain_id) ?? null) : null}
           terms={opened.domain_id ? terms.filter((t) => t.domains.includes(opened.domain_id as string)) : []}
-          onClose={() => go({ rumus: null }, "replace")}
+          onClose={() => show(null)}
           onCopy={() => copy(opened)}
-          onEdit={() => openTable(opened.id)}
           onRemove={() => remove(opened)}
-        />
-      )}
-
-      {crafting && (crafting === "baru" || changing) && (
-        <Workbench
-          key={crafting}
-          formula={changing}
-          domains={domains}
-          onClose={closeTable}
-          onSaved={(saved) => {
-            closeTable();
-            toast({ message: changing ? `“${saved.name}” diperbarui.` : `“${saved.name}” masuk ke buku Rumus.` });
-            router.refresh();
-          }}
         />
       )}
     </>
@@ -293,28 +229,23 @@ function FormulaDialog({
   terms,
   onClose,
   onCopy,
-  onEdit,
   onRemove,
 }: {
   formula: StudyFormula;
   html: Record<string, string>;
   domain: VocabDomain | null;
-  /** Istilah Teknis of the same field. */
   terms: TermRef[];
   onClose: () => void;
   onCopy: () => void;
-  onEdit: () => void;
   onRemove: () => void;
 }) {
+  const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
-  const symbols = x.symbols.filter((s) => s.meaning.trim());
-  const [all, setAll] = useState(false);
-  const TERMS = 8;
   return (
     <dialog ref={ref} className="dialog w-[min(44rem,calc(100vw-2rem))]" aria-label={x.name} onClose={() => !ref.current?.open && onClose()} onClick={(e) => e.target === e.currentTarget && ref.current?.close()}>
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -330,46 +261,8 @@ function FormulaDialog({
           <X className="size-4" />
         </button>
       </div>
-      <div className="formula-sheet formula-sheet-lg" tabIndex={0} role="group" aria-label={`Rumus ${x.name}`} dangerouslySetInnerHTML={{ __html: html[x.latex] ?? "" }} />
-      {x.meaning.trim() && <p className="mt-4 whitespace-pre-wrap text-[0.9375rem] text-text-2">{x.meaning}</p>}
-      {symbols.length > 0 && (
-        <dl className="mt-5 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 border-t border-border pt-4">
-          {symbols.map((s) => (
-            <div key={s.tex} className="contents">
-              <dt className="text-right" dangerouslySetInnerHTML={{ __html: html[s.tex] ?? "" }} />
-              <dd className="text-[0.9375rem] text-text-2">{s.meaning}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {terms.length > 0 && (
-        <div className="mt-5 border-t border-border pt-4">
-          <h3 className="label">Istilah di bidang ini</h3>
-          <div className="flex flex-wrap gap-1.5">
-            {(all ? terms : terms.slice(0, TERMS)).map((t) => (
-              <Link key={t.id} href={`/studi/istilah?term=${t.id}`} className="chip bg-surface-2 text-text-2 hover:text-accent">
-                {t.term}
-              </Link>
-            ))}
-            {!all && terms.length > TERMS && (
-              <button type="button" className="chip bg-surface-2 text-accent" onClick={() => setAll(true)}>
-                {terms.length - TERMS} lagi
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      <div className="mt-6 flex flex-wrap justify-end gap-2">
-        <button type="button" className="btn" onClick={onRemove}>
-          <Trash2 className="size-4" aria-hidden="true" /> Hapus
-        </button>
-        <button type="button" className="btn" onClick={onCopy}>
-          <Copy className="size-4" aria-hidden="true" /> Salin LaTeX
-        </button>
-        <button type="button" className="btn btn-primary" onClick={onEdit}>
-          <Pencil className="size-4" aria-hidden="true" /> Ubah
-        </button>
-      </div>
+      <FormulaDetail formula={x} terms={terms} html={(latex) => html[latex] ?? ""} />
+      <FormulaButtons onEdit={() => router.push(tableHref(x.id))} onNearEdit={preloadLibraryWorld} onCopy={onCopy} onRemove={onRemove} />
     </dialog>
   );
 }

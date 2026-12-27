@@ -45,3 +45,84 @@ export const FORMULA_CONFIG = {
   /** A draft is written this long after the last change (ms). */
   DRAFT_DELAY: 400,
 } as const;
+
+/**
+ * The Rumus book as it opens: the sheet lifts off the shelf, lands, breaks
+ * into pixels and grows into a crafting table; its light holds the formulas
+ * (the collection) or the board (crafting). World units are arbitrary; times
+ * are seconds.
+ */
+export const TABLE_CONFIG = {
+  /** The closed book it arrives as (the same as the other two). */
+  book: { HEIGHT: 2.1, THICKNESS: 0.26, ASPECT: 1.9 },
+  /** The table it becomes: a block of SIDE × TALL × SIDE, resting at REST. */
+  table: {
+    SIDE: 2.15,
+    TALL: 1.6,
+    REST: [0, -1.4, 0.8] as const,
+    REST_SCALE: 0.8,
+    /** Turned a little while the collection shows, straight while crafting. */
+    YAW: 0.5,
+    /** It grows in this many steps, like stacked blocks. */
+    STEPS: 9,
+  },
+  /** Its top, in texture pixels: the wooden frame around the cells, one cell (its dark rim included). */
+  top: { FRAME: 4, CELL: 10, /** Pixels across a side face. */ SIDE_PX: 32 },
+  /** The collection: glass sheets on a curved wall. */
+  sheets: {
+    CENTER: [0, 2.05, -1.1] as const,
+    WIDTH: 1.95,
+    HEIGHT: 1.16,
+    /** Layout size of a sheet (px); the scene lays it onto its place. */
+    PX: [300, 178] as const,
+    STEP: 2.24,
+    ROW_STEP: 1.44,
+    RADIUS: 7.5,
+    TILT: -0.08,
+    ROWS: 2,
+    COLUMNS: 4,
+    /** How far past the edge (columns) a sheet has faded away. */
+    FADE: 0.7,
+    /** A picked sheet comes this much closer. */
+    LIFT: 0.35,
+    /** Sheets float up and down by this much. */
+    BOB: 0.025,
+    /** A new formula flies in from the board in this long. */
+    ARRIVE: 0.9,
+    /** Pointer travel (px) that turns the wall by one column. */
+    DRAG: 210,
+  },
+  camera: {
+    FOV: 34,
+    BOOK: { position: [0, 4.4, 7.6] as const, target: [0, -0.2, 0.6] as const },
+    OVERVIEW: { position: [0, 2.8, 12.4] as const, target: [0, 0.78, -0.3] as const },
+    /** Phones: what the book's head covers (a share of the screen), times this, moves the camera back. */
+    HEAD_BACK: 0.7,
+    /** Crafting: looking down at the table's top by this angle (radians from level). */
+    PITCH: 0.92,
+    LEAN: 0.3,
+    /** Collection ↔ crafting. */
+    TURN: 0.95,
+  },
+  /** The opening, in seconds from the click. Any input jumps to its end. */
+  open: {
+    LIFT: 0.8,
+    COVER: 0.5,
+    MORPH_AT: 0.65,
+    MORPH_TIME: 1.15,
+    BEAM_AT: 1.7,
+    BEAM_TIME: 0.6,
+    CONTENT_AT: 1.85,
+    CONTENT_TIME: 1.0,
+    CAMERA_AT: 1.0,
+    CAMERA_TIME: 2.0,
+    UI_AT: 2.3,
+    END: 3.2,
+    /** Coming back from a page, or by a link: start here, already a table. */
+    RESUME_AT: 1.8,
+    RESUME_COVER: 0.35,
+  },
+  close: { CONTENT_TIME: 0.35, MORPH_AT: 0.2, MORPH_TIME: 0.6, FLY_AT: 0.7, FLY_TIME: 0.7, CLEAR_AT: 0.95, END: 1.45 },
+  holo: { BEAM: 0.2, SPARKS: 48 },
+  ui: { PANEL: 400, LEFT: 240, WIDE: 960 },
+} as const;
