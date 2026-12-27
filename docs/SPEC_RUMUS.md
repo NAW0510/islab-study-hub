@@ -1,6 +1,6 @@
 # Spesifikasi: buku Rumus
 
-Status: sedang dikerjakan di cabang `feat/rumus` (mulai 27 Des 2026). Migrasi `20261227120000_study_formulas.sql` baru ada di stack lokal; penerapan ke remote menunggu konfirmasi Ngurah.
+Status: sedang dikerjakan di cabang `feat/rumus` (mulai 27 Des 2026): data, mesin rumus, meja rakit, dan halaman Daftar (`/studi/rumus`) sudah jadi; buku di Perpustakaan dan Susun ulang belum. Migrasi `20261227120000_study_formulas.sql` baru ada di stack lokal; penerapan ke remote menunggu konfirmasi Ngurah.
 
 ## 0. Ringkasan
 
